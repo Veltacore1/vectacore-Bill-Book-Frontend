@@ -12,6 +12,8 @@ npm run build
 
 The app expects the backend API URL from `VITE_API_URL`. In local development it defaults to `http://127.0.0.1:8001/api/v1`.
 
+The dev server runs on **http://127.0.0.1:5174** (`strictPort` in `vite.config.ts`) to avoid clashing with other apps on 5173.
+
 Copy `.env.example` to `.env.local` for local development or configure the same variables in CI/CD.
 
 Authentication uses short-lived access tokens in memory plus the backend's HttpOnly refresh cookie. The frontend obtains a CSRF token from `/auth/csrf` and sends it as `X-CSRFToken` on unsafe requests. The API origin must allow credentials for the frontend origin (`CORS_ALLOW_CREDENTIALS=True` on the backend, with `CORS_ALLOWED_ORIGINS` set to the deployed app URL).
@@ -31,4 +33,12 @@ Published image:
 
 ```text
 ghcr.io/veltacore1/vectacore-bill-book-frontend
+```
+
+## E2E tests
+
+With the dev stack running (`docker compose -f ../docker-compose.dev.yml up` or `../scripts/start-dev.ps1`):
+
+```bash
+npm run test:e2e
 ```
