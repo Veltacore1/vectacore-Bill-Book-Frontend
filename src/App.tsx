@@ -283,10 +283,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!showOnboarding && !publicSharedLedgerToken) {
+    if (!showLanding && !showOnboarding && !publicSharedLedgerToken) {
       loadTenantWorkspace();
     }
-  }, [loadTenantWorkspace, publicSharedLedgerToken, showOnboarding]);
+  }, [loadTenantWorkspace, publicSharedLedgerToken, showLanding, showOnboarding]);
 
   useEffect(() => {
     if (showLanding || showOnboarding || publicSharedLedgerToken) return;
