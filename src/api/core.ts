@@ -16,6 +16,33 @@ type ApiEnvelope<T> = T & {
   message?: string;
 };
 
+function extractErrorMessage(data: unknown, status: number): string {
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>;
+    if (typeof record.message === "string" && record.message) {
+      return record.message;
+    }
+    if (typeof record.detail === "string" && record.detail) {
+      return record.detail;
+    }
+
+    // DRF validation errors come back as {"field_name": ["message", ...]} -
+    // fall back to the generic status text only when nothing usable is found.
+    const fieldMessages: string[] = [];
+    for (const [key, value] of Object.entries(record)) {
+      if (key === "success") continue;
+      const values = Array.isArray(value) ? value : [value];
+      const text = values.filter(v => typeof v === "string").join(", ");
+      if (!text) continue;
+      fieldMessages.push(key === "non_field_errors" ? text : `${key}: ${text}`);
+    }
+    if (fieldMessages.length) {
+      return fieldMessages.join("; ");
+    }
+  }
+  return `API request failed with ${status}`;
+}
+
 async function readJson<T>(response: Response): Promise<ApiEnvelope<T>> {
   const text = await response.text();
   let data: ApiEnvelope<T>;
@@ -27,7 +54,7 @@ async function readJson<T>(response: Response): Promise<ApiEnvelope<T>> {
   }
 
   if (!response.ok || data.success === false) {
-    throw new Error(data.message || `API request failed with ${response.status}`);
+    throw new Error(extractErrorMessage(data, response.status));
   }
   return data;
 }

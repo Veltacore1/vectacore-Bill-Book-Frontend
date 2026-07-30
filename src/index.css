@@ -3840,6 +3840,16 @@ button {
   font-weight: 800;
 }
 
+.mbb-modal-notice {
+  margin: 12px 30px 0;
+  padding: 8px 12px;
+  border: 1px solid #8ec5ff;
+  border-radius: 5px;
+  background: #eef7ff;
+  color: #07599f;
+  font-size: 13px;
+}
+
 .mbb-edit-header button {
   width: 43px;
   height: 43px;

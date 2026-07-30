@@ -738,6 +738,7 @@ export default function Items({
           onUpdateDraft={updateDraft}
           onViewBarcode={handleViewBarcodeFromEditor}
           parties={parties}
+          notice={itemsNotice}
           onNotice={setItemsNotice}
           onWorkspaceRefresh={onWorkspaceRefresh}
         />
@@ -1459,6 +1460,7 @@ interface EditItemModalProps {
   draftItem: InventoryItem;
   editorTab: ItemEditorTab;
   isCreating: boolean;
+  notice: string;
   onCancel: () => void;
   onNotice: (message: string) => void;
   onSave: () => void;
@@ -1474,6 +1476,7 @@ function EditItemModal({
   draftItem,
   editorTab,
   isCreating,
+  notice,
   onCancel,
   onNotice,
   onSave,
@@ -1493,6 +1496,7 @@ function EditItemModal({
             <X size={22} />
           </button>
         </div>
+        {notice && <div className="mbb-modal-notice" role="alert">{notice}</div>}
 
         <div className="mbb-edit-body">
           <aside className="mbb-edit-tabs">
