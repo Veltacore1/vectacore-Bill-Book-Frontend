@@ -522,6 +522,10 @@ export default function App() {
 
   const handleAddPartySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newParty.balance < 0) {
+      setApiError("Opening balance cannot be negative.");
+      return;
+    }
     try {
       const party = await createParty(newParty);
       setParties([...parties, party]);
@@ -1013,6 +1017,7 @@ export default function App() {
               <span className="modal-title">Register Customer / Supplier Ledger</span>
               <button className="modal-close" onClick={() => setShowAddParty(false)}>×</button>
             </div>
+            {apiError && <div className="mbb-modal-notice" role="alert">{apiError}</div>}
             <form onSubmit={handleAddPartySubmit}>
               <div className="modal-body form-grid">
                 <div className="form-group">
