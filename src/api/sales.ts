@@ -135,6 +135,12 @@ export async function createSalesInvoice(input: {
   const additionalCharge = roundMoney(input.additionalCharge || 0);
   const taxableAmount = roundMoney(Math.max(0, subtotal - discountAmount));
   const taxTotal = roundMoney(input.taxAmount ?? Math.max(0, total - taxableAmount - additionalCharge));
+  // Round CGST then derive SGST by subtraction (rather than rounding both
+  // halves independently) so the two always sum to exactly taxTotal - two
+  // independent roundMoney(taxTotal / 2) calls can each round up and produce
+  // a combined CGST+SGST that's off by a paisa from the invoice total.
+  const cgstAmount = roundMoney(taxTotal / 2);
+  const sgstAmount = roundMoney(taxTotal - cgstAmount);
 
   const data = await apiFetch<any>("/sales/invoices/", {
     method: "POST",
@@ -144,8 +150,8 @@ export async function createSalesInvoice(input: {
       discount_amount: discountAmount,
       discount_pct: subtotal > 0 ? roundMoney((discountAmount / subtotal) * 100) : 0,
       taxable_amount: taxableAmount,
-      cgst_amount: roundMoney(taxTotal / 2),
-      sgst_amount: roundMoney(taxTotal / 2),
+      cgst_amount: cgstAmount,
+      sgst_amount: sgstAmount,
       igst_amount: 0,
       cess_amount: 0,
       additional_charges: additionalCharge,
