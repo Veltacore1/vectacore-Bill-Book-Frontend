@@ -8,8 +8,9 @@ export default async function globalSetup(_config: FullConfig) {
   const page = await browser.newPage();
 
   await page.goto(baseURL);
-  await page.getByRole("button", { name: "Open CSM SILKS demo" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Login" }).click();
+  await page.getByRole("button", { name: "Try the CSM SILKS demo" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible({ timeout: 30_000 });
 
   await page.context().storageState({ path: authFile });
   await browser.close();

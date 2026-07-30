@@ -16,11 +16,15 @@ export async function restoreMainNavigation(page: Page) {
 export async function ensureWorkspace(page: Page) {
   await page.goto("/");
   await restoreMainNavigation(page);
-  const dashboard = page.getByRole("heading", { name: "Dashboard" });
+  const dashboard = page.getByRole("heading", { name: "Dashboard", exact: true });
   if (await dashboard.isVisible().catch(() => false)) {
     return;
   }
-  const demoButton = page.getByRole("button", { name: "Open CSM SILKS demo" });
+  const loginButton = page.getByRole("button", { name: "Login" });
+  if (await loginButton.isVisible().catch(() => false)) {
+    await loginButton.click();
+  }
+  const demoButton = page.getByRole("button", { name: "Try the CSM SILKS demo" });
   if (await demoButton.isVisible().catch(() => false)) {
     await demoButton.click();
   }

@@ -17,7 +17,7 @@ test.describe("Sidebar navigation — every screen loads", () => {
       }
 
       try {
-        await expect(page.getByRole("heading", { name: screen.heading })).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByRole("heading", { name: screen.heading, exact: true })).toBeVisible({ timeout: 15_000 });
       } catch {
         failures.push(screen.name);
       }
