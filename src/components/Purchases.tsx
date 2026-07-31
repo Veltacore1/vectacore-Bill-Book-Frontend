@@ -667,6 +667,8 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
               </button>
             </div>
 
+            {syncNotice && <div className="mbb-modal-notice" role="alert">{syncNotice}</div>}
+
             <div className="sales-register-form-grid">
               <label>
                 <span>Supplier Name</span>

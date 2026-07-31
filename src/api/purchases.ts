@@ -49,6 +49,11 @@ export async function createPurchaseInvoice(input: {
   const taxable = roundMoney(input.amount);
   const total = roundMoney(line.amount);
   const taxTotal = roundMoney(total - taxable);
+  // Round CGST then derive SGST by subtraction (rather than rounding both
+  // halves independently) so the two always sum to exactly taxTotal - see
+  // the identical fix in api/sales.ts for the failure mode this avoids.
+  const cgstAmount = roundMoney(taxTotal / 2);
+  const sgstAmount = roundMoney(taxTotal - cgstAmount);
   const data = await apiFetch<any>("/purchases/invoices/", {
     method: "POST",
     body: JSON.stringify({
@@ -56,8 +61,8 @@ export async function createPurchaseInvoice(input: {
       party: input.partyId,
       subtotal: taxable,
       taxable_amount: taxable,
-      cgst_amount: roundMoney(taxTotal / 2),
-      sgst_amount: roundMoney(taxTotal / 2),
+      cgst_amount: cgstAmount,
+      sgst_amount: sgstAmount,
       igst_amount: 0,
       cess_amount: 0,
       total_amount: total,
