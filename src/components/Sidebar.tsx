@@ -338,6 +338,7 @@ export default function Sidebar({
               disabled={visibleQuickCreateItems.length === 0}
               type="button"
               aria-expanded={isCreateMenuOpen}
+              aria-label="Open create menu"
             >
               <ChevronDown size={15} />
             </button>
