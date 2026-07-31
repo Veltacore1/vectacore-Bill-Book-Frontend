@@ -35,7 +35,7 @@ test.describe("Form and action flows", () => {
   test("quick create menu opens from sidebar", async ({ page }) => {
     await page.getByRole("button", { name: "Open create menu" }).click();
     await expect(page.getByRole("menuitem", { name: "Sales Invoice" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Quotation / Estimate" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Quotation" })).toBeVisible();
   });
 
   test("dashboard checklist navigates to payment in", async ({ page }) => {

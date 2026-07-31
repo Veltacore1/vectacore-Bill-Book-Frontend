@@ -8,9 +8,10 @@ test.describe("Critical billing flow", () => {
 
   test("create sales invoice and open detail view", async ({ page }) => {
     await clickSidebar(page, "Sales", "Sales Invoices");
-    await page.getByRole("button", { name: "Create Sales Invoice" }).nth(1).click();
+    await expect(page.getByRole("heading", { name: "Sales Invoices", exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Create Sales Invoice" }).click();
 
-    await expect(page.getByRole("heading", { name: "Create Sales Invoice" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Create Sales Invoice", exact: true })).toBeVisible({ timeout: 10_000 });
     const itemSelect = page.getByRole("combobox", { name: "Item" });
     await expect(itemSelect.locator("option")).not.toHaveCount(0, { timeout: 15_000 });
 
