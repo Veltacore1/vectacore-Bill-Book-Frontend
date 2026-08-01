@@ -248,7 +248,13 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
     setBusyActionId(null);
     setEditRow(null);
     setDraft(createDraft(view, parties, items));
-  }, [view, parties, items]);
+    // Deliberately depends on `view` only, not `parties`/`items`: those refresh
+    // with a new array reference on every workspace poll (~15s), and including
+    // them here closed any open create modal and wiped in-progress form input
+    // mid-typing. openCreate() already re-initializes the draft with current
+    // parties/items when the user opens it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const filteredRows = useMemo(() => {
     const normalized = query.trim().toLowerCase();
