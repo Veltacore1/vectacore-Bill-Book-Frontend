@@ -26,6 +26,7 @@ import {
   getPurchasePaymentReceipt,
   getPurchasePaymentReceiptHtml,
   getPurchasePaymentReceiptShareText,
+  purchaseLineTax,
   updatePurchaseVoucher
 } from "../api";
 import type { PaymentReceiptDetails } from "../api";
@@ -821,7 +822,20 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
 
             <div className="sales-register-modal-summary">
               <span>Total</span>
-              <strong>{formatMoney(Number(draft.amount) || 0)}</strong>
+              <strong>
+                {formatMoney(
+                  // Payment Out and Debit Note have no line items/gst_rate,
+                  // so their total is a flat amount by design - keep the
+                  // preview matching what actually gets saved for those.
+                  view === "payment-out" || view === "debit-note"
+                    ? Number(draft.amount) || 0
+                    : purchaseLineTax({
+                        item: items.find(entry => entry.id === draft.itemId),
+                        quantity: draft.qty,
+                        amount: Number(draft.amount) || 0
+                      }).total
+                )}
+              </strong>
             </div>
 
             <div className="sales-register-modal-footer">

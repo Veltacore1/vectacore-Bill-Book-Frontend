@@ -2,7 +2,7 @@ export {
   clearTenantSession, hasTenantSession, isDemoSessionAvailable, startDemoSession,
   apiFetch, publicApiFetch, apiText, apiBlob,
   formatApiDate, formatApiDateTime, parseDisplayDateForApi, paymentModeToApi, paymentModeFromApi,
-  mapPaymentSettlements, salesRegisterLinePayload, mapSalesRegisterRow
+  mapPaymentSettlements, salesRegisterLinePayload, salesRegisterLineTax, mapSalesRegisterRow
 } from "./core";
 
 export type { SalesRegisterInput, PaymentReceiptDetails } from "./core";
@@ -51,7 +51,8 @@ export {
   createPurchaseInvoice, createPurchaseOrder, createPurchaseReturn, createDebitNote,
   convertPurchaseOrder,
   updatePurchaseVoucher, cancelPurchaseVoucher,
-  getPurchasePaymentReceipt, getPurchasePaymentReceiptHtml, getPurchasePaymentReceiptShareText
+  getPurchasePaymentReceipt, getPurchasePaymentReceiptHtml, getPurchasePaymentReceiptShareText,
+  purchaseLineTax
 } from "./purchases";
 
 export type { PurchaseVoucherLifecycleView } from "./purchases";

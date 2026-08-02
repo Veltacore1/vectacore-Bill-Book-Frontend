@@ -1,5 +1,5 @@
 import type { EInvoiceLog, EInvoiceRecord, InvoiceItem, SalesInvoice } from "../types";
-import { apiFetch, apiText, apiBlob, formatApiDate, roundMoney, paymentModeToApi, parseDisplayDateForApi, mapPaymentSettlements, mapSalesRegisterRow, SalesRegisterInput, salesRegisterLinePayload, PaymentReceiptDetails } from "./core";
+import { apiFetch, apiText, apiBlob, formatApiDate, roundMoney, paymentModeToApi, parseDisplayDateForApi, mapPaymentSettlements, mapSalesRegisterRow, SalesRegisterInput, salesRegisterLinePayload, salesRegisterLineTax, PaymentReceiptDetails } from "./core";
 
 export type InvoicePrintTemplate = "a4" | "thermal";
 
@@ -185,13 +185,14 @@ export async function cancelSalesInvoice(invoiceId: string, reason = "Cancelled 
 }
 
 export async function createQuotation(input: SalesRegisterInput) {
+  const { taxable, total } = salesRegisterLineTax(input);
   const data = await apiFetch<any>("/sales/quotations/", {
     method: "POST",
     body: JSON.stringify({
       party: input.partyId,
       valid_till: parseDisplayDateForApi(input.validTill),
-      subtotal: roundMoney(input.amount),
-      total_amount: roundMoney(input.amount),
+      subtotal: taxable,
+      total_amount: total,
       notes: input.notes || "Created from sales register workspace",
       line_items: [salesRegisterLinePayload(input)]
     })
@@ -206,11 +207,12 @@ export async function createQuotation(input: SalesRegisterInput) {
 }
 
 export async function createDeliveryChallan(input: SalesRegisterInput) {
+  const { total } = salesRegisterLineTax(input);
   const data = await apiFetch<any>("/sales/challans/", {
     method: "POST",
     body: JSON.stringify({
       party: input.partyId,
-      total_amount: roundMoney(input.amount),
+      total_amount: total,
       notes: input.notes || "Created from sales register workspace",
       line_items: [salesRegisterLinePayload(input)]
     })
@@ -225,12 +227,13 @@ export async function createDeliveryChallan(input: SalesRegisterInput) {
 }
 
 export async function createProformaInvoice(input: SalesRegisterInput) {
+  const { total } = salesRegisterLineTax(input);
   const data = await apiFetch<any>("/sales/proforma-invoices/", {
     method: "POST",
     body: JSON.stringify({
       party: input.partyId,
       valid_till: parseDisplayDateForApi(input.validTill),
-      total_amount: roundMoney(input.amount),
+      total_amount: total,
       line_items: [salesRegisterLinePayload(input)]
     })
   });
@@ -245,12 +248,13 @@ export async function createProformaInvoice(input: SalesRegisterInput) {
 }
 
 export async function createSalesReturn(input: SalesRegisterInput) {
+  const { total } = salesRegisterLineTax(input);
   const data = await apiFetch<any>("/sales/sales-returns/", {
     method: "POST",
     body: JSON.stringify({
       party: input.partyId,
       original_invoice: null,
-      total_amount: roundMoney(input.amount),
+      total_amount: total,
       reason: input.notes || input.linkedVoucher || "Created from sales register workspace",
       line_items: [salesRegisterLinePayload(input)]
     })

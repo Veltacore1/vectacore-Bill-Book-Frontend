@@ -27,6 +27,7 @@ import {
   getSalesPaymentReceipt,
   getSalesPaymentReceiptHtml,
   getSalesPaymentReceiptShareText,
+  salesRegisterLineTax,
   updateSalesVoucher
 } from "../api";
 import type { PaymentReceiptDetails } from "../api";
@@ -859,7 +860,20 @@ export default function SalesRegisters({
 
             <div className="sales-register-modal-summary">
               <span>Total</span>
-              <strong>{formatMoney(Number(draft.amount) || 0)}</strong>
+              <strong>
+                {formatMoney(
+                  // CreditNote has no line items/gst_rate, so its total is a
+                  // flat amount by design - keep the preview matching what
+                  // actually gets saved for that view only.
+                  view === "credit-note"
+                    ? Number(draft.amount) || 0
+                    : salesRegisterLineTax({
+                        item: items.find(entry => entry.id === draft.itemId),
+                        quantity: draft.qty,
+                        amount: Number(draft.amount) || 0
+                      }).total
+                )}
+              </strong>
             </div>
 
             <div className="sales-register-modal-footer">

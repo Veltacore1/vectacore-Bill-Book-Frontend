@@ -415,17 +415,32 @@ export type SalesRegisterInput = {
   notes: string;
 };
 
-export function salesRegisterLinePayload(input: SalesRegisterInput) {
+// input.amount is the pre-tax (taxable) line value - the "Amount" field is
+// pre-filled from the item's base price, matching how Sales Invoice/Purchase
+// Invoice treat their price fields. GST is computed and added on top here so
+// every register (Quotation, Delivery Challan, Proforma, Sales Return,
+// Credit Note) produces a tax-inclusive total instead of silently dropping
+// the item's gst_rate.
+export function salesRegisterLineTax(input: Pick<SalesRegisterInput, "item" | "quantity" | "amount">) {
   const item = input.item;
   const quantity = Math.max(1, Number(input.quantity) || 1);
-  const amount = roundMoney(input.amount);
+  const taxable = roundMoney(input.amount);
+  const gstRate = roundMoney(item?.gstRate ?? 0);
+  const tax = roundMoney(taxable * (gstRate / 100));
+  const total = roundMoney(taxable + tax);
+  return { quantity, rate: roundMoney(taxable / quantity), gstRate, taxable, tax, total };
+}
+
+export function salesRegisterLinePayload(input: SalesRegisterInput) {
+  const item = input.item;
+  const { quantity, rate, gstRate, total } = salesRegisterLineTax(input);
   return {
     item: item?.id || null,
     item_name: item?.name || "Sales Register Item",
     quantity,
-    rate: roundMoney(amount / quantity),
-    gst_rate: roundMoney(item?.gstRate ?? 0),
-    amount,
+    rate,
+    gst_rate: gstRate,
+    amount: total,
     sort_order: 0
   };
 }

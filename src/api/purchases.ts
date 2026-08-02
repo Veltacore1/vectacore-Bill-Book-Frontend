@@ -16,19 +16,27 @@ const purchaseVoucherPaths: Record<PurchaseVoucherLifecycleView, string> = {
   "purchase-orders": "/purchases/orders"
 };
 
-function purchaseLinePayload(input: { item: Item; quantity: number; amount: number }) {
+// Exported so the create-modal's live total preview can match what actually
+// gets saved (item is optional here - the preview needs to work before the
+// user has picked one, showing 0 tax).
+export function purchaseLineTax(input: { item?: Item; quantity?: number; amount: number }) {
   const quantity = Math.max(1, Number(input.quantity) || 1);
   const taxable = roundMoney(input.amount);
-  const tax = roundMoney(taxable * (input.item.gstRate / 100));
+  const gstRate = roundMoney(input.item?.gstRate ?? 0);
+  const tax = roundMoney(taxable * (gstRate / 100));
   const total = roundMoney(taxable + tax);
+  return { quantity, rate: roundMoney(taxable / quantity), gstRate, taxable, tax, total };
+}
 
+function purchaseLinePayload(input: { item: Item; quantity: number; amount: number }) {
+  const { quantity, rate, gstRate, taxable, total } = purchaseLineTax(input);
   return {
     item: input.item.id,
     item_name: input.item.name,
     quantity,
-    rate: roundMoney(taxable / quantity),
+    rate,
     discount_pct: 0,
-    gst_rate: roundMoney(input.item.gstRate),
+    gst_rate: gstRate,
     taxable_amount: taxable,
     amount: total,
     sort_order: 0
