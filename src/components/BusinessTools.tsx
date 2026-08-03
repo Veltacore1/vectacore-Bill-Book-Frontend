@@ -1515,7 +1515,6 @@ function OnlineOrdersView({
   const statusCounts = useMemo(
     () => onlineOrders.reduce<Record<OnlineOrderStatusFilter, number>>(
       (counts, order) => {
-        counts.all += 1;
         counts[order.dispatchStatus] += 1;
         return counts;
       },
