@@ -275,7 +275,14 @@ export default function POSBilling({ items, parties, onCheckout, onCreateItem, s
     if (!adjustmentModal) return;
     const value = Math.max(0, Number(adjustmentModal.value) || 0);
     if (adjustmentModal.kind === "price") updateSelectedLine({ rate: value });
-    if (adjustmentModal.kind === "quantity") updateSelectedLine({ quantity: Math.max(1, value) });
+    if (adjustmentModal.kind === "quantity") {
+      const maxStock = selectedLine?.item.stock ?? value;
+      const quantity = Math.min(Math.max(1, value), Math.max(1, maxStock));
+      if (value > maxStock) {
+        setNotice(`Only ${maxStock} PCS available for ${selectedLine?.item.name}.`);
+      }
+      updateSelectedLine({ quantity });
+    }
     if (adjustmentModal.kind === "discount") updateSelectedLine({ discountPct: Math.min(100, value) });
     if (adjustmentModal.kind === "billDiscount") setBillDiscount(value);
     if (adjustmentModal.kind === "charge") setAdditionalCharge(value);
