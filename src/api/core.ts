@@ -10,6 +10,7 @@ const roundMoney = (value: number) => Math.round((Number(value) + Number.EPSILON
 let accessTokenCache: string | null = null;
 let csrfTokenCache: string | null = null;
 let csrfTokenRequest: Promise<string> | null = null;
+let accessTokenRequest: Promise<string> | null = null;
 
 type ApiEnvelope<T> = T & {
   success?: boolean;
@@ -169,6 +170,23 @@ async function getAccessToken(forceRefresh = false) {
     return accessTokenCache;
   }
 
+  // Concurrent callers (a page firing several data requests at once on load)
+  // would otherwise each see no cached token and independently POST to
+  // token/refresh with the same refresh cookie. Under refresh-token
+  // rotation, the first request rotates and blacklists it, so every other
+  // concurrent request then fails against the now-blacklisted token. Share
+  // one in-flight request instead of racing.
+  if (accessTokenRequest) {
+    return accessTokenRequest;
+  }
+
+  accessTokenRequest = fetchAccessToken(forceRefresh).finally(() => {
+    accessTokenRequest = null;
+  });
+  return accessTokenRequest;
+}
+
+async function fetchAccessToken(forceRefresh: boolean) {
   const legacyAccess = localStorage.getItem(LEGACY_ACCESS_KEY);
   if (!forceRefresh && legacyAccess) {
     cacheAccessToken(legacyAccess);
