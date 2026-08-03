@@ -2648,7 +2648,7 @@ function SmsMarketingView({
             </div>
             <div className="sales-register-modal-footer">
               <button type="button" className="mbb-bulk-btn" onClick={() => setShowCreate(false)}>Cancel</button>
-              <button type="submit" className="mbb-primary-btn" disabled={!canCreateCampaigns || isSaving || creditCost > smsMarketing.creditBalance}>
+              <button type="submit" className="mbb-primary-btn" disabled={!canCreateCampaigns || isSaving || (draft.sendNow && creditCost > smsMarketing.creditBalance)}>
                 {isSaving ? "Saving..." : draft.sendNow ? "Queue Campaign" : "Save Draft"}
               </button>
             </div>
