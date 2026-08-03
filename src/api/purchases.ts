@@ -200,16 +200,19 @@ export async function createPurchaseReturn(input: {
 
 export async function createDebitNote(input: {
   partyId: string;
+  item?: Item;
+  quantity?: number;
   amount: number;
   linkedVoucher: string;
   notes: string;
 }) {
+  const { total } = purchaseLineTax(input);
   const data = await apiFetch<any>("/purchases/debit-notes/", {
     method: "POST",
     body: JSON.stringify({
       party: input.partyId,
       original_invoice: null,
-      total_amount: roundMoney(input.amount),
+      total_amount: total,
       reason: input.notes || "Created from purchase workspace"
     })
   });

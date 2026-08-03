@@ -862,16 +862,11 @@ export default function SalesRegisters({
               <span>Total</span>
               <strong>
                 {formatMoney(
-                  // CreditNote has no line items/gst_rate, so its total is a
-                  // flat amount by design - keep the preview matching what
-                  // actually gets saved for that view only.
-                  view === "credit-note"
-                    ? Number(draft.amount) || 0
-                    : salesRegisterLineTax({
-                        item: items.find(entry => entry.id === draft.itemId),
-                        quantity: draft.qty,
-                        amount: Number(draft.amount) || 0
-                      }).total
+                  salesRegisterLineTax({
+                    item: items.find(entry => entry.id === draft.itemId),
+                    quantity: draft.qty,
+                    amount: Number(draft.amount) || 0
+                  }).total
                 )}
               </strong>
             </div>

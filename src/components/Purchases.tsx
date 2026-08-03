@@ -353,6 +353,8 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
       } else {
         savedRow = await createDebitNote({
           partyId: party.id,
+          item: item!,
+          quantity: qty,
           amount,
           linkedVoucher: draft.linkedVoucher,
           notes: draft.notes
@@ -824,10 +826,10 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
               <span>Total</span>
               <strong>
                 {formatMoney(
-                  // Payment Out and Debit Note have no line items/gst_rate,
-                  // so their total is a flat amount by design - keep the
-                  // preview matching what actually gets saved for those.
-                  view === "payment-out" || view === "debit-note"
+                  // Payment Out has no item/line at all - it's just a money
+                  // transfer against existing invoices, so its total is a
+                  // flat amount by design.
+                  view === "payment-out"
                     ? Number(draft.amount) || 0
                     : purchaseLineTax({
                         item: items.find(entry => entry.id === draft.itemId),

@@ -270,12 +270,13 @@ export async function createSalesReturn(input: SalesRegisterInput) {
 }
 
 export async function createCreditNote(input: SalesRegisterInput) {
+  const { total } = salesRegisterLineTax(input);
   const data = await apiFetch<any>("/sales/credit-notes/", {
     method: "POST",
     body: JSON.stringify({
       party: input.partyId,
       original_invoice: null,
-      total_amount: roundMoney(input.amount),
+      total_amount: total,
       reason: input.notes || input.linkedVoucher || "Created from sales register workspace"
     })
   });
