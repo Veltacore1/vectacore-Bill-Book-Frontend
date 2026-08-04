@@ -387,6 +387,7 @@ export default function App() {
       setActiveTab(tab);
       setShowLanding(false);
       setShowOnboarding(false);
+      setApiError("");
       if (options.history !== "none") {
         syncWorkspaceHistory(tab, options.history === "replace" ? "replace" : "push");
       }
@@ -794,6 +795,7 @@ export default function App() {
               onWorkspaceRefresh={loadTenantWorkspace}
               parties={parties}
               business={business}
+              modulePermissions={modulePermissions}
             />
           )}
 
@@ -818,6 +820,7 @@ export default function App() {
               initialRows={purchaseRows}
               onNavigate={navigateToTab}
               onWorkspaceRefresh={loadTenantWorkspace}
+              modulePermissions={modulePermissions}
             />
           )}
 
@@ -887,6 +890,7 @@ export default function App() {
               onNavigate={navigateToTab}
               onBack={() => navigateToTab("dashboard")}
               onLogout={handleLogout}
+              modulePermissions={modulePermissions}
             />
           )}
           </Suspense>

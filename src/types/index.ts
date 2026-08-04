@@ -54,7 +54,7 @@ const MODULE_ROLE_ACCESS: Record<PermissionModuleKey, Record<ModulePermissionAct
     manage: ["admin", "partner"]
   },
   users: {
-    view: ["admin", "partner"],
+    view: ["admin"],
     create: ["admin"],
     manage: ["admin"]
   },

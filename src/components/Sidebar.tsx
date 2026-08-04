@@ -240,7 +240,7 @@ export default function Sidebar({
           onClick={() => {
             if (itemIsParties) navigateTo("parties");
             else if (itemIsSales) navigateTo("sales-invoices");
-            else if (itemIsPurchases) navigateTo("purchases");
+            else if (itemIsPurchases) navigateTo(visiblePurchaseItems[0]?.id ?? "purchases");
             else navigateTo(item.id);
           }}
           type="button"

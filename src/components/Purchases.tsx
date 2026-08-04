@@ -30,7 +30,8 @@ import {
   updatePurchaseVoucher
 } from "../api";
 import type { PaymentReceiptDetails } from "../api";
-import type { Item, Party, PurchaseRegisterRow } from "../types";
+import { canUseModule } from "../types";
+import type { Item, ModulePermissions, Party, PurchaseRegisterRow } from "../types";
 
 export type PurchaseView =
   | "purchases"
@@ -116,6 +117,7 @@ interface PurchasesProps {
   initialRows: Record<PurchaseView, PurchaseRow[]>;
   onNavigate: (tab: string) => void;
   onWorkspaceRefresh: () => Promise<void>;
+  modulePermissions?: ModulePermissions;
 }
 
 const RUPEE = "\u20b9";
@@ -214,7 +216,10 @@ const columnLabels: Record<ColumnKey, string> = {
   status: "Status"
 };
 
-export default function Purchases({ view, parties, items, initialRows: apiRows, onNavigate, onWorkspaceRefresh }: PurchasesProps) {
+export default function Purchases({ view, parties, items, initialRows: apiRows, onNavigate, onWorkspaceRefresh, modulePermissions }: PurchasesProps) {
+  const purchaseModuleKey = view === "payment-out" ? "payments" : "purchases";
+  const canCreatePurchaseDoc = canUseModule(modulePermissions, purchaseModuleKey, "create");
+  const canManagePurchaseDoc = canUseModule(modulePermissions, purchaseModuleKey, "manage");
   const [rowsByView, setRowsByView] = useState<Record<PurchaseView, PurchaseRow[]>>(apiRows);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -554,9 +559,11 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
               <ChevronDown size={17} />
             </button>
           )}
-          <button className="mbb-primary-btn sales-register-primary purchase-register-primary" onClick={openCreate} type="button">
-            {config.primaryLabel}
-          </button>
+          {canCreatePurchaseDoc && (
+            <button className="mbb-primary-btn sales-register-primary purchase-register-primary" onClick={openCreate} type="button">
+              {config.primaryLabel}
+            </button>
+          )}
         </div>
 
         {(showKeyboard || showBulkSummary) && (
@@ -593,10 +600,12 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
                     <div className="sales-register-empty-state">
                       <ReceiptText size={50} />
                       <span>{config.emptyText}</span>
-                      <button type="button" onClick={openCreate}>
-                        <Plus size={15} />
-                        {config.primaryLabel}
-                      </button>
+                      {canCreatePurchaseDoc && (
+                        <button type="button" onClick={openCreate}>
+                          <Plus size={15} />
+                          {config.primaryLabel}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -616,31 +625,37 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
                     ))}
                     <td>
                       <div className="voucher-row-action">
-                        <button
-                          className="mbb-row-menu"
-                          aria-label={`More actions for ${row.number}`}
-                          aria-expanded={actionMenuId === row.id}
-                          onClick={event => {
-                            event.stopPropagation();
-                            setActionMenuId(current => current === row.id ? null : row.id);
-                          }}
-                          type="button"
-                        >
-                          <MoreVertical size={19} />
-                        </button>
+                        {canManagePurchaseDoc && (
+                          <button
+                            className="mbb-row-menu"
+                            aria-label={`More actions for ${row.number}`}
+                            aria-expanded={actionMenuId === row.id}
+                            onClick={event => {
+                              event.stopPropagation();
+                              setActionMenuId(current => current === row.id ? null : row.id);
+                            }}
+                            type="button"
+                          >
+                            <MoreVertical size={19} />
+                          </button>
+                        )}
                         {actionMenuId === row.id && (
                           <div className="voucher-action-menu" onClick={event => event.stopPropagation()}>
-                            <button type="button" onClick={() => openEdit(row)} disabled={busyActionId === row.id || isClosedVoucher(row.status)}>
-                              Edit
-                            </button>
-                            {view === "purchase-orders" && (
+                            {canManagePurchaseDoc && (
+                              <button type="button" onClick={() => openEdit(row)} disabled={busyActionId === row.id || isClosedVoucher(row.status)}>
+                                Edit
+                              </button>
+                            )}
+                            {view === "purchase-orders" && canManagePurchaseDoc && (
                               <button type="button" onClick={() => handleDrawerAction(row, "purchases")} disabled={busyActionId === row.id || isClosedVoucher(row.status)}>
                                 {busyActionId === row.id ? "Working..." : "Convert"}
                               </button>
                             )}
-                            <button className="danger" type="button" onClick={() => handleCancelVoucher(row)} disabled={busyActionId === row.id || isClosedVoucher(row.status)}>
-                              {view === "payment-out" ? "Void" : "Cancel"}
-                            </button>
+                            {canManagePurchaseDoc && (
+                              <button className="danger" type="button" onClick={() => handleCancelVoucher(row)} disabled={busyActionId === row.id || isClosedVoucher(row.status)}>
+                                {view === "payment-out" ? "Void" : "Cancel"}
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -662,6 +677,7 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
             onCancel={() => handleCancelVoucher(selectedRow)}
             actionSaving={busyActionId === selectedRow.id}
             onNotice={setSyncNotice}
+            canManage={canManagePurchaseDoc}
           />
         )}
       </div>
@@ -904,7 +920,8 @@ function PurchaseDrawer({
   onAction,
   onCancel,
   actionSaving,
-  onNotice
+  onNotice,
+  canManage
 }: {
   config: PurchaseConfig;
   row: PurchaseRow;
@@ -914,6 +931,7 @@ function PurchaseDrawer({
   onCancel: () => void;
   actionSaving: boolean;
   onNotice: (message: string) => void;
+  canManage: boolean;
 }) {
   const [receiptDetails, setReceiptDetails] = useState<PaymentReceiptDetails | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
@@ -1014,15 +1032,17 @@ function PurchaseDrawer({
       <div className="sales-register-drawer-actions">
         <button type="button" onClick={handlePrint}><Printer size={16} /> Print</button>
         <button type="button" onClick={handleShare}><Share2 size={16} /> Share</button>
-        {config.actionLabel && config.actionTarget && (
+        {config.actionLabel && config.actionTarget && canManage && (
           <button className="primary" type="button" onClick={() => onAction(config.actionTarget!)} disabled={actionSaving || isClosedVoucher(row.status)}>
             <Send size={16} />
             {actionSaving ? "Working..." : config.actionLabel}
           </button>
         )}
-        <button className="danger" type="button" onClick={onCancel} disabled={actionSaving || isClosedVoucher(row.status)}>
-          {view === "payment-out" ? "Void" : "Cancel"}
-        </button>
+        {canManage && (
+          <button className="danger" type="button" onClick={onCancel} disabled={actionSaving || isClosedVoucher(row.status)}>
+            {view === "payment-out" ? "Void" : "Cancel"}
+          </button>
+        )}
       </div>
 
       <div className="sales-register-detail-list">

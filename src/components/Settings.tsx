@@ -57,6 +57,7 @@ import type {
   Business,
   CAReportSharingData,
   Item,
+  ModulePermissions,
   NotificationCenterData,
   PendingNotifications,
   ProviderStatus,
@@ -65,7 +66,7 @@ import type {
   SettingsData,
   SupportTicket
 } from "../types";
-import { getModulePermission, roleModulePermissions } from "../types";
+import { getModulePermission } from "../types";
 
 interface SettingsProps {
   business: Business;
@@ -78,6 +79,7 @@ interface SettingsProps {
   onNavigate: (tab: string) => void;
   onBack: () => void;
   onLogout: () => void;
+  modulePermissions?: ModulePermissions;
 }
 
 type SettingsView =
@@ -291,14 +293,14 @@ export default function Settings({
   onWorkspaceRefresh,
   onNavigate,
   onBack,
-  onLogout
+  onLogout,
+  modulePermissions
 }: SettingsProps) {
   const source = useMemo(() => settings ?? defaultSettings(business), [business, settings]);
-  const modulePermissions = useMemo(() => roleModulePermissions(source.account.role), [source.account.role]);
-  const settingsPermission = getModulePermission(modulePermissions, "settings");
-  const usersPermission = getModulePermission(modulePermissions, "users");
-  const auditPermission = getModulePermission(modulePermissions, "audit");
-  const businessPermission = getModulePermission(modulePermissions, "business");
+  const settingsPermission = getModulePermission(modulePermissions, "settings", source.account.role);
+  const usersPermission = getModulePermission(modulePermissions, "users", source.account.role);
+  const auditPermission = getModulePermission(modulePermissions, "audit", source.account.role);
+  const businessPermission = getModulePermission(modulePermissions, "business", source.account.role);
   const canWriteSettings = settingsPermission.create || settingsPermission.manage;
   const canCreateUsers = usersPermission.create;
   const canManageCaAccess = canWriteSettings && usersPermission.create;

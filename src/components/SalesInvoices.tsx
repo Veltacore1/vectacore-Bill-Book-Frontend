@@ -18,7 +18,8 @@ import {
   X
 } from "lucide-react";
 import { cancelSalesInvoice, createPaymentGatewayOrder, getSalesInvoicePrintHtml, type InvoicePrintTemplate } from "../api";
-import type { Business, InvoiceItem, Item, Party, PaymentGatewayOrder, SalesInvoice } from "../types";
+import { canUseModule } from "../types";
+import type { Business, InvoiceItem, Item, ModulePermissions, Party, PaymentGatewayOrder, SalesInvoice } from "../types";
 
 type SalesMode = "list" | "create" | "detail";
 
@@ -66,6 +67,7 @@ interface SalesInvoicesProps {
   onWorkspaceRefresh?: () => Promise<void> | void;
   parties: Party[];
   business: Business;
+  modulePermissions?: ModulePermissions;
 }
 
 const RUPEE = "\u20b9";
@@ -116,8 +118,10 @@ export default function SalesInvoices({
   onSaveInvoice,
   onWorkspaceRefresh,
   parties,
-  business
+  business,
+  modulePermissions
 }: SalesInvoicesProps) {
+  const canCancelInvoice = canUseModule(modulePermissions, "sales", "manage");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(openInvoiceId ?? invoices[0]?.id ?? "");
   const [recentSavedRow, setRecentSavedRow] = useState<InvoiceRow | null>(null);
   const [rowOverrides, setRowOverrides] = useState<Record<string, InvoiceRow>>({});
@@ -194,6 +198,7 @@ export default function SalesInvoices({
           onCancelInvoice={handleCancelInvoice}
           onNavigate={onNavigate}
           onOpenDetail={openDetail}
+          canCancelInvoice={canCancelInvoice}
         />
       )}
       {mode === "create" && (
@@ -215,6 +220,7 @@ export default function SalesInvoices({
           onNavigate={onNavigate}
           onWorkspaceRefresh={onWorkspaceRefresh}
           business={business}
+          canCancelInvoice={canCancelInvoice}
         />
       )}
     </div>
@@ -227,9 +233,10 @@ interface SalesInvoiceListProps {
   onCancelInvoice: (invoice: InvoiceRow) => Promise<void> | void;
   onNavigate: (tab: string) => void;
   onOpenDetail: (invoiceId: string) => void;
+  canCancelInvoice: boolean;
 }
 
-function SalesInvoiceList({ invoices, onCreate, onCancelInvoice, onNavigate, onOpenDetail }: SalesInvoiceListProps) {
+function SalesInvoiceList({ invoices, onCreate, onCancelInvoice, onNavigate, onOpenDetail, canCancelInvoice }: SalesInvoiceListProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [showKeyboard, setShowKeyboard] = useState(false);
@@ -414,17 +421,19 @@ function SalesInvoiceList({ invoices, onCreate, onCancelInvoice, onNavigate, onO
                           >
                             Record Payment
                           </button>
-                          <button
-                            className="danger"
-                            disabled={invoice.status === "cancelled"}
-                            onClick={() => {
-                              setOpenActionInvoiceId(null);
-                              void onCancelInvoice(invoice);
-                            }}
-                            type="button"
-                          >
-                            Cancel Invoice
-                          </button>
+                          {canCancelInvoice && (
+                            <button
+                              className="danger"
+                              disabled={invoice.status === "cancelled"}
+                              onClick={() => {
+                                setOpenActionInvoiceId(null);
+                                void onCancelInvoice(invoice);
+                              }}
+                              type="button"
+                            >
+                              Cancel Invoice
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -953,9 +962,10 @@ interface SalesInvoiceDetailProps {
   onNavigate: (tab: string) => void;
   onWorkspaceRefresh?: () => Promise<void> | void;
   business: Business;
+  canCancelInvoice: boolean;
 }
 
-function SalesInvoiceDetail({ invoice, onBack, onCancelInvoice, onNavigate, onWorkspaceRefresh, business }: SalesInvoiceDetailProps) {
+function SalesInvoiceDetail({ invoice, onBack, onCancelInvoice, onNavigate, onWorkspaceRefresh, business, canCancelInvoice }: SalesInvoiceDetailProps) {
   const balance = getBalance(invoice);
   const [printNotice, setPrintNotice] = useState("");
   const [printingTemplate, setPrintingTemplate] = useState<InvoicePrintTemplate | "">("");
@@ -1044,17 +1054,19 @@ function SalesInvoiceDetail({ invoice, onBack, onCancelInvoice, onNavigate, onWo
                 >
                   A4 Print Preview
                 </button>
-                <button
-                  className="danger"
-                  disabled={invoice.status === "cancelled"}
-                  onClick={() => {
-                    setShowMoreMenu(false);
-                    void onCancelInvoice(invoice);
-                  }}
-                  type="button"
-                >
-                  Cancel Invoice
-                </button>
+                {canCancelInvoice && (
+                  <button
+                    className="danger"
+                    disabled={invoice.status === "cancelled"}
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      void onCancelInvoice(invoice);
+                    }}
+                    type="button"
+                  >
+                    Cancel Invoice
+                  </button>
+                )}
               </div>
             )}
           </div>
