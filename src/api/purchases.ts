@@ -314,6 +314,10 @@ export async function getPurchasePaymentReceiptHtml(paymentId: string) {
   return apiText(`${purchaseVoucherPaths["payment-out"]}/${paymentId}/receipt/?export_format=html`);
 }
 
+export async function getPurchaseInvoicePrintHtml(invoiceId: string, template: "a4" | "thermal" = "a4") {
+  return apiText(`${purchaseVoucherPaths["purchases"]}/${invoiceId}/print_pdf/?template=${encodeURIComponent(template)}`);
+}
+
 export async function getPurchasePaymentReceiptShareText(paymentId: string) {
   return apiText(`${purchaseVoucherPaths["payment-out"]}/${paymentId}/receipt/?export_format=text`);
 }

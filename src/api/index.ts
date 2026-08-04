@@ -52,6 +52,7 @@ export {
   convertPurchaseOrder,
   updatePurchaseVoucher, cancelPurchaseVoucher,
   getPurchasePaymentReceipt, getPurchasePaymentReceiptHtml, getPurchasePaymentReceiptShareText,
+  getPurchaseInvoicePrintHtml,
   purchaseLineTax
 } from "./purchases";
 

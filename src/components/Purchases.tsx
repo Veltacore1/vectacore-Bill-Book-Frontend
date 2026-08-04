@@ -23,6 +23,7 @@ import {
   createPurchaseOrder,
   createPurchaseReturn,
   convertPurchaseOrder,
+  getPurchaseInvoicePrintHtml,
   getPurchasePaymentReceipt,
   getPurchasePaymentReceiptHtml,
   getPurchasePaymentReceiptShareText,
@@ -978,6 +979,8 @@ function PurchaseDrawer({
     try {
       const html = view === "payment-out"
         ? await getPurchasePaymentReceiptHtml(row.id)
+        : view === "purchases"
+        ? await getPurchaseInvoicePrintHtml(row.id, "a4")
         : buildPurchaseVoucherHtml({
           title: config.documentLabel,
           numberLabel: config.numberLabel,
