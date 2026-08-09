@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -283,6 +283,19 @@ export default function Dashboard({
     setActiveUtility(current => current === key ? null : key);
   };
 
+  useEffect(() => {
+    if (!activeUtility) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setActiveUtility(null);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [activeUtility]);
+
   const copyUtilityText = async (text: string, label: string) => {
     try {
       await navigator.clipboard?.writeText(text);
@@ -363,7 +376,7 @@ export default function Dashboard({
           <p className="dashboard-utility-copy">Share this tenant referral code with another textile business.</p>
           <div className="dashboard-utility-actions">
             <button type="button" onClick={() => void copyUtilityText(referralCode, "Referral code")}>Copy Code</button>
-            <button type="button" onClick={() => onNavigate("settings")}>Open Refer & Earn</button>
+            <button type="button" onClick={() => onNavigate("settings-refer")}>Open Refer & Earn</button>
           </div>
         </>
       );
@@ -379,7 +392,7 @@ export default function Dashboard({
           <p className="dashboard-utility-copy">Invite sales, stock, and accountant users with role-based access.</p>
           <div className="dashboard-utility-actions">
             <button type="button" onClick={() => onNavigate("manage-users")}>Manage Users</button>
-            <button type="button" onClick={() => onNavigate("settings")}>Business Access</button>
+            <button type="button" onClick={() => onNavigate("settings-business")}>Business Access</button>
           </div>
         </>
       );
@@ -399,7 +412,7 @@ export default function Dashboard({
             </button>
           </div>
           <div className="dashboard-utility-actions">
-            <button type="button" onClick={() => onNavigate("settings")}>Open Help Desk</button>
+            <button type="button" onClick={() => onNavigate("settings-help")}>Open Help Desk</button>
             <button type="button" onClick={() => void copyUtilityText(`${business.name} support request - ${supportPhone}`, "Support summary")}>Copy Summary</button>
           </div>
         </>

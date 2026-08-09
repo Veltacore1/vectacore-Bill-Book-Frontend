@@ -7068,6 +7068,18 @@ button {
   padding: 0 12px;
 }
 
+.cash-date-filter {
+  position: relative;
+}
+
+.cash-date-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 176px;
+}
+
 .cash-filter-row .sales-filter-btn {
   min-width: 176px;
   height: 31px;

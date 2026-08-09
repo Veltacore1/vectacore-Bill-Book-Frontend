@@ -344,17 +344,48 @@ export default function Reports({ onNavigate }: ReportsProps) {
     }
   }, [activeFilter, favoriteIds, reports, selectedReportId]);
 
+  useEffect(() => {
+    const overlaysOpen = showShare || showKeyboard || Boolean(reportPrintPreview);
+    if (!overlaysOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (reportPrintPreview) {
+        setReportPrintPreview(null);
+        return;
+      }
+      if (showShare) {
+        setShowShare(false);
+        return;
+      }
+      if (showKeyboard) {
+        setShowKeyboard(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showShare, showKeyboard, reportPrintPreview]);
+
   const selectedReport = reports.find(report => report.id === selectedReportId) || reports[0];
 
   const visibleGroups = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const matchesQuery = (report: ReportDefinition) =>
+      !normalized ||
       [report.name, report.description, report.category].join(" ").toLowerCase().includes(normalized);
 
-    const buildGroup = (title: ReportCategory, groupReports: ReportDefinition[]) => ({
+    const buildGroup = (title: ReportCategory | "Search Results", groupReports: ReportDefinition[]) => ({
       title,
       reports: groupReports.filter(matchesQuery)
     });
+
+    // Search should find reports across categories; Favourite with an empty star
+    // list otherwise hides every match while the user is typing.
+    if (normalized) {
+      const matched = reports.filter(matchesQuery);
+      return matched.length > 0
+        ? [{ title: "Search Results" as const, reports: matched }]
+        : [{ title: "Search Results" as const, reports: [] }];
+    }
 
     if (activeFilter === "Favourite") {
       return [buildGroup("Favourite", reports.filter(report => favoriteIds.has(report.id)))];
@@ -582,9 +613,20 @@ export default function Reports({ onNavigate }: ReportsProps) {
       </div>
 
       {showShare && (
-        <div className="sales-register-modal-backdrop">
-          <div className="reports-share-modal">
-            <div className="sales-register-modal-header">
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowShare(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <div
+            className="reports-share-modal"
+            onClick={event => event.stopPropagation()}
+            onKeyDown={() => undefined}
+            role="dialog"
+            aria-modal="true"
+            aria-label="CA Reports Sharing"
+          >            <div className="sales-register-modal-header">
               <h2>CA Reports Sharing</h2>
               <button type="button" onClick={() => setShowShare(false)} aria-label="Close">
                 <X size={20} />

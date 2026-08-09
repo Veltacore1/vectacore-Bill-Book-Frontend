@@ -366,6 +366,14 @@ export default function SalesRegisters({
       setSyncNotice("Select an inventory item before saving.");
       return;
     }
+    if (!isPaymentIn && amount <= 0) {
+      setSyncNotice("Enter an amount greater than zero before saving.");
+      return;
+    }
+    if (isPaymentIn && amount <= 0) {
+      setSyncNotice("Enter the amount received before saving.");
+      return;
+    }
 
     try {
       setIsSaving(true);
@@ -802,9 +810,14 @@ export default function SalesRegisters({
                       required
                       value={draft.itemId}
                       onChange={(event) => {
-                        const item = items.find(entry => entry.id === event.target.value);
-                        handleDraftChange("itemId", event.target.value);
-                        handleDraftChange("amount", item?.price || draft.amount);
+                        const nextItem = items.find(entry => entry.id === event.target.value);
+                        const qty = Math.max(1, Number(draft.qty) || 1);
+                        const nextAmount = Math.max(0, Number(nextItem?.price) || 0) * qty;
+                        setDraft(current => ({
+                          ...current,
+                          itemId: event.target.value,
+                          amount: nextAmount > 0 ? nextAmount : current.amount
+                        }));
                       }}
                     >
                       {items.map(item => (
@@ -819,7 +832,16 @@ export default function SalesRegisters({
                       type="number"
                       min="1"
                       value={draft.qty}
-                      onChange={(event) => handleDraftChange("qty", Number(event.target.value))}
+                      onChange={(event) => {
+                        const qty = Math.max(1, Number(event.target.value) || 1);
+                        const item = items.find(entry => entry.id === draft.itemId);
+                        const unitPrice = Number(item?.price) || 0;
+                        setDraft(current => ({
+                          ...current,
+                          qty,
+                          amount: unitPrice > 0 ? unitPrice * qty : current.amount
+                        }));
+                      }}
                     />
                   </label>
                   <label>
@@ -1172,11 +1194,14 @@ function renderCell(column: ColumnKey, row: SalesRegisterRow) {
 function createDraft(view: SalesRegisterView, parties: Party[], items: Item[]): SalesRegisterDraft {
   const firstItem = items[0];
   const firstParty = parties.find(party => party.type === "customer") || parties[0];
-  const defaultAmount = view === "payment-in" ? Math.max(0, firstParty?.balance || 0) : firstItem?.price || 0;
+  const pricedItem = items.find(item => Number(item.price) > 0) || firstItem;
+  const defaultAmount = view === "payment-in"
+    ? Math.max(0, firstParty?.balance || 0)
+    : Math.max(0, Number(pricedItem?.price) || 0);
 
   return {
     partyId: firstParty?.id || "",
-    itemId: firstItem?.id || "",
+    itemId: pricedItem?.id || firstItem?.id || "",
     qty: 1,
     amount: defaultAmount,
     date: currentDate,

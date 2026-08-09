@@ -129,13 +129,44 @@ const TAB_MODULES: Record<string, string> = {
   "manage-users": "users",
   "online-orders": "business_tools",
   "sms-marketing": "business_tools",
-  settings: "settings"
+  settings: "settings",
+  "settings-reminders": "settings",
+  "settings-refer": "settings",
+  "settings-help": "settings",
+  "settings-account": "settings",
+  "settings-business": "settings"
 };
 
 const FALLBACK_TABS = ["dashboard", "items", "parties", "sales-invoices", "purchases", "reports"];
 const WORKSPACE_REALTIME_INTERVAL_MS = 15000;
 const WORKSPACE_PATH = "/app";
 type RealtimeStatus = "connecting" | "live" | "syncing" | "error";
+type SettingsDeepView =
+  | "account"
+  | "business"
+  | "invoice"
+  | "print"
+  | "users"
+  | "activity"
+  | "reminders"
+  | "ca-reports"
+  | "pricing"
+  | "refer"
+  | "help";
+
+const SETTINGS_DEEP_LINKS: Record<string, SettingsDeepView> = {
+  "settings-reminders": "reminders",
+  "settings-refer": "refer",
+  "settings-help": "help",
+  "settings-account": "account",
+  "settings-business": "business",
+  "settings-invoice": "invoice",
+  "settings-print": "print",
+  "settings-pricing": "pricing",
+  "settings-ca-reports": "ca-reports",
+  "settings-activity": "activity",
+  "settings-users": "users"
+};
 
 const labelForModule = (moduleKey: string) => moduleKey.replace(/_/g, " ");
 const shouldOpenOnboarding = (message: string) => (
@@ -159,10 +190,17 @@ const sharedLedgerTokenFromPath = () => {
   return match ? decodeURIComponent(match[1]) : "";
 };
 
+const resolveSettingsInitialView = (): SettingsDeepView => {
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get("tab");
+  return (tab && SETTINGS_DEEP_LINKS[tab]) || "invoice";
+};
+
 const resolveWorkspaceTab = () => {
   const params = new URLSearchParams(window.location.search);
   if (params.has("store")) return "online-orders";
   const tab = params.get("tab");
+  if (tab && SETTINGS_DEEP_LINKS[tab]) return "settings";
   return tab && TAB_MODULES[tab] ? tab : "dashboard";
 };
 
@@ -214,6 +252,7 @@ export default function App() {
   const [modulePermissions, setModulePermissions] = useState<ModulePermissions>({});
   const [counts, setCounts] = useState({ parties: 0, items: 0, salesInvoices: 0, purchaseInvoices: 0, paymentsIn: 0, paymentsOut: 0 });
   const [targetSalesInvoiceId, setTargetSalesInvoiceId] = useState<string | null>(null);
+  const [settingsInitialView, setSettingsInitialView] = useState<SettingsDeepView>(() => resolveSettingsInitialView());
   const [isLoadingTenant, setIsLoadingTenant] = useState(true);
   const [apiError, setApiError] = useState("");
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("connecting");
@@ -231,6 +270,20 @@ export default function App() {
   const [newParty, setNewParty] = useState({
     name: "", mobile: "", type: "customer" as "customer" | "supplier", balance: 0
   });
+
+  useEffect(() => {
+    if (!showAddItem && !showAddParty) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowAddItem(false);
+        setShowAddParty(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [showAddItem, showAddParty]);
 
   const loadTenantWorkspace = useCallback((options: { silent?: boolean } = {}) => {
     const silent = options.silent === true;
@@ -322,7 +375,12 @@ export default function App() {
       if (requiresWorkspace || hasTenantSession()) {
         setShowLanding(false);
         setShowOnboarding(false);
-        setActiveTab(resolveWorkspaceTab());
+        const nextTab = resolveWorkspaceTab();
+        const deepView = resolveSettingsInitialView();
+        if (deepView !== "invoice" || SETTINGS_DEEP_LINKS[new URLSearchParams(window.location.search).get("tab") || ""]) {
+          setSettingsInitialView(deepView);
+        }
+        setActiveTab(nextTab);
         return;
       }
 
@@ -383,18 +441,26 @@ export default function App() {
   }, [canViewTab]);
 
   const navigateToTab = useCallback((tab: string, options: { history?: "push" | "replace" | "none" } = {}) => {
-    if (canViewTab(tab)) {
-      setActiveTab(tab);
+    const settingsDeepView = SETTINGS_DEEP_LINKS[tab];
+    const resolvedTab = settingsDeepView ? "settings" : tab;
+
+    if (canViewTab(resolvedTab)) {
+      if (settingsDeepView) {
+        setSettingsInitialView(settingsDeepView);
+      } else if (resolvedTab === "settings") {
+        setSettingsInitialView("invoice");
+      }
+      setActiveTab(resolvedTab);
       setShowLanding(false);
       setShowOnboarding(false);
       setApiError("");
       if (options.history !== "none") {
-        syncWorkspaceHistory(tab, options.history === "replace" ? "replace" : "push");
+        syncWorkspaceHistory(resolvedTab, options.history === "replace" ? "replace" : "push");
       }
       return;
     }
 
-    const moduleKey = TAB_MODULES[tab] || "this module";
+    const moduleKey = TAB_MODULES[resolvedTab] || "this module";
     setApiError(`Your role does not have access to ${labelForModule(moduleKey)}.`);
   }, [canViewTab]);
 
@@ -527,8 +593,15 @@ export default function App() {
       setApiError("Opening balance cannot be negative.");
       return;
     }
+    const mobileRaw = newParty.mobile.trim();
+    const mobileDigits = mobileRaw.replace(/[\s\-()]/g, "");
+    const mobileMatch = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(mobileDigits);
+    if (!mobileMatch) {
+      setApiError("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
     try {
-      const party = await createParty(newParty);
+      const party = await createParty({ ...newParty, mobile: mobileMatch[1] });
       setParties([...parties, party]);
       setShowAddParty(false);
       setNewParty({ name: "", mobile: "", type: "customer", balance: 0 });
@@ -666,7 +739,8 @@ export default function App() {
       <LandingPage
         onNavigate={(path) => {
           window.history.pushState(null, "", path);
-          if (path === "/login" || path === "/register") {
+          const pathname = path.split("?")[0];
+          if (pathname === "/login" || pathname === "/register") {
             setShowLanding(false);
             setShowOnboarding(true);
           }
@@ -886,6 +960,7 @@ export default function App() {
               users={users}
               items={items}
               invoices={invoices}
+              initialView={settingsInitialView}
               onWorkspaceRefresh={loadTenantWorkspace}
               onNavigate={navigateToTab}
               onBack={() => navigateToTab("dashboard")}
@@ -899,8 +974,8 @@ export default function App() {
 
       {/* Modal - Add Saree Item */}
       {showAddItem && (
-        <div className="overlay-backdrop">
-          <div className="modal-box">
+        <div className="overlay-backdrop" onClick={() => setShowAddItem(false)}>
+          <div className="modal-box" onClick={event => event.stopPropagation()}>
             <div className="modal-header">
               <span className="modal-title">Add Premium Saree Product</span>
               <button className="modal-close" onClick={() => setShowAddItem(false)}>×</button>
@@ -1015,8 +1090,8 @@ export default function App() {
 
       {/* Modal - Add Party */}
       {showAddParty && (
-        <div className="overlay-backdrop">
-          <div className="modal-box">
+        <div className="overlay-backdrop" onClick={() => setShowAddParty(false)}>
+          <div className="modal-box" onClick={event => event.stopPropagation()}>
             <div className="modal-header">
               <span className="modal-title">Register Customer / Supplier Ledger</span>
               <button className="modal-close" onClick={() => setShowAddParty(false)}>×</button>
@@ -1039,6 +1114,11 @@ export default function App() {
                   <input
                     type="text"
                     required
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    placeholder="10-digit mobile"
+                    pattern="^(?:\+?91|0)?[6-9]\d{9}$"
+                    title="Enter a valid 10-digit Indian mobile number"
                     className="form-input"
                     value={newParty.mobile}
                     onChange={(e) => setNewParty({ ...newParty, mobile: e.target.value })}

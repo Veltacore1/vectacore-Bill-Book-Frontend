@@ -1,4 +1,4 @@
-import { type FormEvent, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -42,6 +42,18 @@ const formatMoney = (amount: number, decimals = 0) =>
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   })}`;
+
+/** Optional empty; otherwise 10-digit Indian mobile (optional +91/91/0 prefix). */
+const normalizePartyMobile = (value: string): { ok: true; mobile: string } | { ok: false; message: string } => {
+  const raw = value.trim();
+  if (!raw) return { ok: true, mobile: "" };
+  const digits = raw.replace(/[\s\-()]/g, "");
+  const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(digits);
+  if (!match) {
+    return { ok: false, message: "Enter a valid 10-digit Indian mobile number." };
+  }
+  return { ok: true, mobile: match[1] };
+};
 
 type PartyTypeFilter = "all" | "customer" | "supplier";
 
@@ -95,6 +107,17 @@ export default function Parties({ parties, onAddPartyClick, onNavigate, onWorksp
   const [isSavingParty, setIsSavingParty] = useState(false);
   const [partyNotice, setPartyNotice] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!editingParty) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setEditingParty(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingParty]);
 
   const rows = useMemo(() => {
     const customRows: PartyRow[] = parties.map(party => ({
@@ -191,6 +214,7 @@ export default function Parties({ parties, onAddPartyClick, onNavigate, onWorksp
   const handleEditParty = (partyId: string) => {
     const party = parties.find(row => row.id === partyId);
     if (!party) return;
+    setPartyNotice("");
     setEditingParty(formFromParty(party));
     setRowMenuPartyId(null);
   };
@@ -199,13 +223,19 @@ export default function Parties({ parties, onAddPartyClick, onNavigate, onWorksp
     event.preventDefault();
     if (!editingParty) return;
 
+    const mobileCheck = normalizePartyMobile(editingParty.mobile);
+    if (!mobileCheck.ok) {
+      setPartyNotice(mobileCheck.message);
+      return;
+    }
+
     setIsSavingParty(true);
     setPartyNotice("");
     try {
       await updateParty({
         id: editingParty.id,
         name: editingParty.name,
-        mobile: editingParty.mobile,
+        mobile: mobileCheck.mobile,
         type: editingParty.type,
         balance: Number(editingParty.balance) || 0,
         category: editingParty.category,
@@ -479,14 +509,15 @@ export default function Parties({ parties, onAddPartyClick, onNavigate, onWorksp
       </div>
 
       {editingParty && (
-        <div className="party-edit-backdrop">
-          <form className="party-edit-modal" onSubmit={handleSaveParty}>
+        <div className="party-edit-backdrop" onClick={() => setEditingParty(null)} role="presentation">
+          <form className="party-edit-modal" onSubmit={handleSaveParty} onClick={event => event.stopPropagation()}>
             <header>
               <strong>Edit Party</strong>
               <button type="button" onClick={() => setEditingParty(null)} aria-label="Close edit party">
                 <X size={18} />
               </button>
             </header>
+            {partyNotice && <div className="mbb-modal-notice" role="alert">{partyNotice}</div>}
             <div className="party-edit-grid">
               <label>
                 Party Name
@@ -494,7 +525,13 @@ export default function Parties({ parties, onAddPartyClick, onNavigate, onWorksp
               </label>
               <label>
                 Mobile Number
-                <input value={editingParty.mobile} onChange={event => setEditingParty({ ...editingParty, mobile: event.target.value })} />
+                <input
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  placeholder="10-digit mobile"
+                  value={editingParty.mobile}
+                  onChange={event => setEditingParty({ ...editingParty, mobile: event.target.value })}
+                />
               </label>
               <label>
                 Party Type

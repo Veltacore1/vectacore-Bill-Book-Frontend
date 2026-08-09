@@ -120,6 +120,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
   const [scrolled, setScrolled] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [activeFeature, setActiveFeature] = useState(0);
+  const [ctaMobile, setCtaMobile] = useState("");
   const heroRef = useRef<HTMLDivElement>(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
 
@@ -145,17 +146,27 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
     });
   };
 
+  const goRegisterWithMobile = () => {
+    const digits = ctaMobile.replace(/\D/g, "").slice(0, 10);
+    onNavigate(digits ? `/register?mobile=${encodeURIComponent(digits)}` : "/register");
+  };
+
   return (
     <div className="lp3-root">
       {/* ---- NAVBAR ---- */}
       <header className={`lp3-nav ${scrolled ? "lp3-nav--solid" : ""}`}>
         <div className="lp3-nav-inner">
-          <div className="lp3-logo">
+          <button
+            type="button"
+            className="lp3-logo"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            aria-label="VastraBook home"
+          >
             <div className="lp3-logo-gem">
               <span>VB</span>
             </div>
             <span className="lp3-logo-name">VastraBook</span>
-          </div>
+          </button>
 
           <nav className="lp3-nav-links">
             {["Features", "Industries", "Pricing", "Testimonials", "FAQ"].map(link => (
@@ -181,7 +192,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
 
         {mobileOpen && (
           <div className="lp3-mobile-menu">
-            {["Features", "Industries", "Pricing", "FAQ"].map(link => (
+            {["Features", "Industries", "Pricing", "Testimonials", "FAQ"].map(link => (
               <a key={link} href={`#${link.toLowerCase()}`} onClick={() => setMobileOpen(false)}>{link}</a>
             ))}
             <button className="lp3-btn-ghost" onClick={() => { setMobileOpen(false); onNavigate("/login"); }}>Login</button>
@@ -233,7 +244,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
             <button className="lp3-btn-primary lp3-btn-xl" onClick={() => onNavigate("/register")}>
               Start for free <ArrowRight size={16} />
             </button>
-            <button className="lp3-btn-outline lp3-btn-xl" onClick={() => onNavigate("/login")}>
+            <button className="lp3-btn-outline lp3-btn-xl" onClick={() => onNavigate("/login?demo=1")}>
               View demo
             </button>
           </div>
@@ -341,7 +352,13 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
                 </ul>
                 <button
                   className={p.popular ? "lp3-btn-primary lp3-btn-full" : "lp3-btn-outline lp3-btn-full"}
-                  onClick={() => onNavigate("/register")}
+                  onClick={() => {
+                    if (p.cta === "Contact sales") {
+                      window.location.href = "mailto:sales@vastrabook.in?subject=VastraBook%20Business%20plan";
+                      return;
+                    }
+                    onNavigate("/register");
+                  }}
                 >
                   {p.cta}
                 </button>
@@ -392,9 +409,18 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="lp3-cta-input-wrap">
               <Phone size={16} className="lp3-cta-phone-icon" />
               <span className="lp3-cta-cc">+91</span>
-              <input type="tel" placeholder="Enter your mobile number" className="lp3-cta-input" />
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="Enter your mobile number"
+                className="lp3-cta-input"
+                value={ctaMobile}
+                onChange={event => setCtaMobile(event.target.value.replace(/\D/g, "").slice(0, 10))}
+                aria-label="Enter your mobile number"
+              />
             </div>
-            <button className="lp3-btn-primary lp3-btn-xl" onClick={() => onNavigate("/register")}>
+            <button className="lp3-btn-primary lp3-btn-xl" onClick={goRegisterWithMobile}>
               Sign up free <ArrowRight size={16} />
             </button>
           </div>
@@ -444,8 +470,8 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
 
           {[
             { heading: "Product", links: [["Features", "#features"], ["Pricing", "#pricing"], ["Industries", "#industries"]] },
-            { heading: "Resources", links: [["Blog", "#"], ["Help Center", "#"], ["API Docs", "#"]] },
-            { heading: "Company", links: [["About Us", "#"], ["Privacy Policy", "#"], ["Terms & Conditions", "#"]] },
+            { heading: "Resources", links: [["Blog", "#testimonials"], ["Help Center", "mailto:support@vastrabook.in"], ["API Docs", "#features"]] },
+            { heading: "Company", links: [["About Us", "#industries"], ["Privacy Policy", "#faq"], ["Terms & Conditions", "#faq"]] },
           ].map(col => (
             <div key={col.heading} className="lp3-footer-col">
               <strong>{col.heading}</strong>

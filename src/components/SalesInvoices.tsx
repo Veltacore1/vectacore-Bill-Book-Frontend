@@ -525,8 +525,8 @@ function CreateSalesInvoiceView({
     }
   }, [items, parties, selectedItemId, selectedPartyId]);
 
-  const buildDefaultLine = (): DraftLine | null => {
-    const item = selectedItem;
+  const buildDefaultLine = (itemId = selectedItemId): DraftLine | null => {
+    const item = items.find(row => row.id === itemId) ?? selectedItem;
     if (!item) {
       return null;
     }
@@ -540,12 +540,13 @@ function CreateSalesInvoiceView({
     };
   };
 
-  const addDefaultItem = () => {
-    const line = buildDefaultLine();
+  const addDefaultItem = (itemId = selectedItemId) => {
+    const line = buildDefaultLine(itemId);
     if (!line) {
       return;
     }
 
+    setCreateNotice("");
     setDraftLines(current => [...current, line]);
   };
 
@@ -756,7 +757,21 @@ function CreateSalesInvoiceView({
           <div className="sales-item-picker">
             <label>
               Item
-              <select value={selectedItemId} onChange={event => setSelectedItemId(event.target.value)}>
+              <select
+                value={selectedItemId}
+                onChange={event => {
+                  const nextId = event.target.value;
+                  setSelectedItemId(nextId);
+                  // MyBillBook-style: first pick seeds the empty line table immediately.
+                  setDraftLines(current => {
+                    if (current.length > 0) {
+                      return current;
+                    }
+                    const line = buildDefaultLine(nextId);
+                    return line ? [line] : current;
+                  });
+                }}
+              >
                 {items.map(item => (
                   <option key={item.id} value={item.id}>
                     {item.name} · {item.stock} PCS
@@ -764,7 +779,7 @@ function CreateSalesInvoiceView({
                 ))}
               </select>
             </label>
-            <button type="button" onClick={addDefaultItem}>
+            <button type="button" onClick={() => addDefaultItem()}>
               <Plus size={17} />
               Add Selected Item
             </button>
@@ -788,7 +803,7 @@ function CreateSalesInvoiceView({
                 <th>TAX</th>
                 <th>AMOUNT ({RUPEE})</th>
                 <th>
-                  <button type="button" onClick={addDefaultItem} aria-label="Add line item">
+                  <button type="button" onClick={() => addDefaultItem()} aria-label="Add line item">
                     <Plus size={24} />
                   </button>
                 </th>
@@ -798,7 +813,7 @@ function CreateSalesInvoiceView({
               {draftLines.length === 0 ? (
                 <tr>
                   <td colSpan={9}>
-                    <button className="sales-add-item-box" onClick={addDefaultItem} type="button">
+                    <button className="sales-add-item-box" onClick={() => addDefaultItem()} type="button">
                       <Plus size={17} />
                       Add Item
                     </button>
@@ -842,7 +857,7 @@ function CreateSalesInvoiceView({
                     <td>GST {line.item.gstRate}%</td>
                     <td>{formatMoney(line.rate * line.quantity)}</td>
                     <td>
-                      <button type="button" onClick={addDefaultItem} aria-label="Add line item">
+                      <button type="button" onClick={() => addDefaultItem()} aria-label="Add line item">
                         <Plus size={22} />
                       </button>
                     </td>
@@ -1093,10 +1108,30 @@ function SalesInvoiceDetail({ invoice, onBack, onCancelInvoice, onNavigate, onWo
             Thermal
             <ChevronDown size={18} />
           </button>
-          <button className="icon-only" aria-label="Invoice information" type="button">
+          <button
+            className="icon-only"
+            aria-label="Invoice information"
+            type="button"
+            onClick={() => {
+              setPrintNotice(
+                `${invoice.invoiceNumber} · ${invoice.partyName || "Party"} · ${formatMoney(invoice.amount)} · Paid ${formatMoney(invoice.paidAmount)} · Balance ${formatMoney(balance)} · Status ${invoice.status}`
+              );
+            }}
+          >
             <Info size={18} />
           </button>
-          <button onClick={() => navigator.clipboard?.writeText(`Invoice ${invoice.invoiceNumber} - ${formatMoney(invoice.amount)}`)} type="button">
+          <button
+            onClick={async () => {
+              const text = `Invoice ${invoice.invoiceNumber} - ${formatMoney(invoice.amount)} (Balance ${formatMoney(balance)})`;
+              try {
+                await navigator.clipboard?.writeText(text);
+                setPrintNotice("Invoice summary copied. Share it from WhatsApp, SMS, or email.");
+              } catch {
+                setPrintNotice(text);
+              }
+            }}
+            type="button"
+          >
             <ExternalLink size={18} />
             Share
             <ChevronDown size={18} />
@@ -1109,6 +1144,13 @@ function SalesInvoiceDetail({ invoice, onBack, onCancelInvoice, onNavigate, onWo
           <span />
           <button
             disabled={isCreatingGatewayOrder || invoice.status === "cancelled" || balance <= 0}
+            title={
+              invoice.status === "cancelled"
+                ? "Cancelled invoices cannot collect online payments."
+                : balance <= 0
+                  ? "This invoice is already fully paid."
+                  : "Create an online payment link for the outstanding balance."
+            }
             onClick={createOnlinePaymentOrder}
             type="button"
           >

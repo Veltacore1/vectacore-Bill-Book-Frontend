@@ -264,6 +264,39 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
+  useEffect(() => {
+    const overlaysOpen = showCreate || Boolean(editRow) || showKeyboard || showBulkSummary || Boolean(actionMenuId) || Boolean(selectedId);
+    if (!overlaysOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showCreate) {
+        setShowCreate(false);
+        return;
+      }
+      if (editRow) {
+        setEditRow(null);
+        return;
+      }
+      if (showKeyboard) {
+        setShowKeyboard(false);
+        return;
+      }
+      if (showBulkSummary) {
+        setShowBulkSummary(false);
+        return;
+      }
+      if (actionMenuId) {
+        setActionMenuId(null);
+        return;
+      }
+      if (selectedId) {
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, editRow, showKeyboard, showBulkSummary, actionMenuId, selectedId]);
+
   const filteredRows = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return rows;
@@ -295,6 +328,7 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
 
   const openCreate = () => {
     setDraft(createDraft(view, parties, items));
+    setSyncNotice("");
     setShowCreate(true);
   };
 
@@ -313,6 +347,14 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
     }
     if (!isPaymentOut && !item) {
       setSyncNotice("Select an inventory item before saving.");
+      return;
+    }
+    if (!isPaymentOut && amount <= 0) {
+      setSyncNotice("Enter an amount greater than zero before saving.");
+      return;
+    }
+    if (isPaymentOut && amount <= 0) {
+      setSyncNotice("Enter the amount paid before saving.");
       return;
     }
 
@@ -613,7 +655,13 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
                 </tr>
               ) : (
                 filteredRows.map(row => (
-                  <tr key={row.id} onClick={() => setSelectedId(row.id)}>
+                  <tr
+                    key={row.id}
+                    onClick={() => {
+                      setSyncNotice("");
+                      setSelectedId(row.id);
+                    }}
+                  >
                     <td className="sales-check-cell">
                       <button
                         className="mbb-checkbox"
@@ -685,8 +733,17 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
       </div>
 
       {showCreate && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={handleSave}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={handleSave}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>{config.primaryLabel}</h2>
               <button type="button" onClick={() => setShowCreate(false)} aria-label="Close">
@@ -775,9 +832,14 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
                       required
                       value={draft.itemId}
                       onChange={(event) => {
-                        const item = items.find(entry => entry.id === event.target.value);
-                        handleDraftChange("itemId", event.target.value);
-                        handleDraftChange("amount", item ? item.purchasePrice * draft.qty : draft.amount);
+                        const nextItem = items.find(entry => entry.id === event.target.value);
+                        const qty = Math.max(1, Number(draft.qty) || 1);
+                        const nextAmount = Math.max(0, Number(nextItem?.purchasePrice) || 0) * qty;
+                        setDraft(current => ({
+                          ...current,
+                          itemId: event.target.value,
+                          amount: nextAmount > 0 ? nextAmount : current.amount
+                        }));
                       }}
                     >
                       {items.map(item => (
@@ -795,10 +857,12 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
                       onChange={(event) => {
                         const nextQty = Math.max(1, Number(event.target.value) || 1);
                         const item = items.find(entry => entry.id === draft.itemId);
-                        handleDraftChange("qty", nextQty);
-                        if (item) {
-                          handleDraftChange("amount", item.purchasePrice * nextQty);
-                        }
+                        const unit = Number(item?.purchasePrice) || 0;
+                        setDraft(current => ({
+                          ...current,
+                          qty: nextQty,
+                          amount: unit > 0 ? unit * nextQty : current.amount
+                        }));
                       }}
                     />
                   </label>
@@ -871,8 +935,17 @@ export default function Purchases({ view, parties, items, initialRows: apiRows, 
       )}
 
       {editRow && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal voucher-edit-modal" onSubmit={handleEditSave}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setEditRow(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal voucher-edit-modal"
+            onSubmit={handleEditSave}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Edit {config.documentLabel}</h2>
               <button type="button" onClick={() => setEditRow(null)} aria-label="Close">
@@ -1174,12 +1247,12 @@ function renderCell(column: ColumnKey, row: PurchaseRow, view: PurchaseView) {
 
 function createDraft(view: PurchaseView, parties: Party[], items: Item[]): PurchaseDraft {
   const firstSupplier = parties.find(party => party.type === "supplier") || parties[0];
-  const firstItem = items[0];
-  const amount = view === "payment-out" ? 0 : firstItem?.purchasePrice || 0;
+  const pricedItem = items.find(item => Number(item.purchasePrice) > 0) || items[0];
+  const amount = view === "payment-out" ? 0 : Math.max(0, Number(pricedItem?.purchasePrice) || 0);
 
   return {
     partyId: firstSupplier?.id || "",
-    itemId: firstItem?.id || "",
+    itemId: pricedItem?.id || items[0]?.id || "",
     qty: 1,
     amount,
     date: currentDate(),

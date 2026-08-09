@@ -1,10 +1,10 @@
-import { useState, useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Building2, Database, LogIn, Phone, ShieldCheck,
   UserPlus, ArrowLeft, ArrowRight, Eye, EyeOff, CheckCircle,
-  Sparkles, Zap
+  Sparkles, Zap, Lock
 } from "lucide-react";
-import { isDemoSessionAvailable, registerTextileTenant, sendLoginOtp, startDemoSession, verifyLoginOtp } from "../api";
+import { isDemoSessionAvailable, loginWithPassword, registerTextileTenant, startDemoSession } from "../api";
 
 type TenantOnboardingProps = {
   initialMode?: "login" | "register";
@@ -33,28 +33,16 @@ const initialForm = {
 
 const REGISTER_STEPS = [
   {
-    id: "business",
-    title: "Your Business",
-    subtitle: "Tell us about your business",
-    fields: ["businessName", "ownerName"],
+    id: "account",
+    title: "Create Your Account",
+    subtitle: "Business details and login password — takes under a minute",
+    fields: ["businessName", "ownerName", "mobile", "password"],
   },
   {
-    id: "contact",
-    title: "Contact Details",
-    subtitle: "How customers can reach you",
-    fields: ["mobile", "email", "invoicePrefix"],
-  },
-  {
-    id: "location",
-    title: "Location & Tax",
-    subtitle: "GST and address details",
-    fields: ["gstin", "state", "city", "pincode"],
-  },
-  {
-    id: "security",
-    title: "Secure Your Account",
-    subtitle: "Choose a strong password",
-    fields: ["password"],
+    id: "optional",
+    title: "Business Details",
+    subtitle: "Optional GST and location — you can skip and fill these later in Settings",
+    fields: ["gstin", "state", "city", "pincode", "invoicePrefix"],
   }
 ];
 
@@ -79,14 +67,13 @@ function Particles() {
 export default function TenantOnboarding({ initialMode = "login", onReady, onBackToLanding }: TenantOnboardingProps) {
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [form, setForm] = useState(initialForm);
-  const [login, setLogin] = useState({ mobile: "", otp: "" });
-  const [otpSent, setOtpSent] = useState(false);
+  const [login, setLogin] = useState({ mobile: "", password: "" });
   const [notice, setNotice] = useState<Notice>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [step, setStep] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
-  const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
-  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const demoStartedRef = useRef(false);
   const canUseDemo = isDemoSessionAvailable();
 
   const updateField = (field: keyof typeof initialForm, value: string) => {
@@ -99,57 +86,59 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
     setStep(0);
   };
 
-  // OTP input handling
-  const handleOtpDigit = (index: number, value: string) => {
-    const digit = value.replace(/\D/g, "").slice(-1);
-    const next = [...otpDigits];
-    next[index] = digit;
-    setOtpDigits(next);
-    setLogin(l => ({ ...l, otp: next.join("") }));
-    if (digit && index < 5) otpRefs.current[index + 1]?.focus();
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !otpDigits[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const requestOtp = async (event?: FormEvent) => {
-    event?.preventDefault();
+  const openDemo = async () => {
     setIsSaving(true);
     setNotice(null);
     try {
-      const data = await sendLoginOtp({ mobile: login.mobile });
-      setOtpSent(true);
-      setOtpDigits(["", "", "", "", "", ""]);
-      setTimeout(() => otpRefs.current[0]?.focus(), 100);
-      setNotice({
-        kind: "success",
-        text: data.otp_simulated
-          ? `Debug OTP: ${data.otp_simulated}`
-          : `OTP sent to +91-${login.mobile}`
-      });
+      await startDemoSession();
+      await onReady();
+      window.history.replaceState(null, "", "/app");
     } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "OTP could not be sent." });
+      setNotice({ kind: "error", text: error instanceof Error ? error.message : "Demo workspace could not be opened." });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const verifyOtp = async (event: FormEvent) => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mobile = (params.get("mobile") || "").replace(/\D/g, "").slice(0, 10);
+    if (mobile) {
+      setLogin(current => ({ ...current, mobile }));
+      setForm(current => ({ ...current, mobile }));
+    }
+    if (params.get("demo") === "1" && canUseDemo && !demoStartedRef.current) {
+      demoStartedRef.current = true;
+      void openDemo();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canUseDemo]);
+
+  // OTP input handling removed — login uses mobile + password.
+
+  const loginWithPasswordSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setIsSaving(true);
     setNotice(null);
     try {
-      await verifyLoginOtp(login);
+      await loginWithPassword(login);
       await onReady();
       window.history.replaceState(null, "", "/app");
     } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "OTP could not be verified." });
+      setNotice({ kind: "error", text: error instanceof Error ? error.message : "Login failed. Check mobile and password." });
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const canContinueRegisterStep = () => {
+    if (step !== 0) return true;
+    return Boolean(
+      form.businessName.trim()
+      && form.ownerName.trim()
+      && form.mobile.trim()
+      && form.password.length >= 6
+    );
   };
 
   const submit = async (event: FormEvent) => {
@@ -162,20 +151,6 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
       window.history.replaceState(null, "", "/app");
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "Tenant could not be registered." });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const openDemo = async () => {
-    setIsSaving(true);
-    setNotice(null);
-    try {
-      await startDemoSession();
-      await onReady();
-      window.history.replaceState(null, "", "/app");
-    } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "Demo workspace could not be opened." });
     } finally {
       setIsSaving(false);
     }
@@ -280,10 +255,10 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
 
           {/* LOGIN FORM */}
           {mode === "login" && (
-            <form className="auth3-form" onSubmit={otpSent ? verifyOtp : requestOtp}>
+            <form className="auth3-form" onSubmit={loginWithPasswordSubmit}>
               <div className="auth3-form-header">
                 <h1>Welcome back</h1>
-                <p>Login to your VastraBook workspace</p>
+                <p>Sign in with your mobile number and password</p>
               </div>
 
               <div className="auth3-field">
@@ -293,11 +268,7 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
                   <input
                     type="tel"
                     value={login.mobile}
-                    onChange={e => {
-                      setLogin(l => ({ ...l, mobile: e.target.value }));
-                      setOtpSent(false);
-                      setOtpDigits(["", "", "", "", "", ""]);
-                    }}
+                    onChange={e => setLogin(l => ({ ...l, mobile: e.target.value.replace(/\D/g, "").slice(0, 10) }))}
                     required
                     inputMode="tel"
                     placeholder="9876543210"
@@ -306,26 +277,23 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
                 </div>
               </div>
 
-              {otpSent && (
-                <div className="auth3-field">
-                  <label>Enter OTP sent to your phone</label>
-                  <div className="auth3-otp-grid">
-                    {otpDigits.map((digit, i) => (
-                      <input
-                        key={i}
-                        ref={el => { otpRefs.current[i] = el; }}
-                        className="auth3-otp-box"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={e => handleOtpDigit(i, e.target.value)}
-                        onKeyDown={e => handleOtpKeyDown(i, e)}
-                      />
-                    ))}
-                  </div>
+              <div className="auth3-field">
+                <label>Password</label>
+                <div className="auth3-input-wrap">
+                  <span className="auth3-input-prefix"><Lock size={16} /></span>
+                  <input
+                    type={showLoginPassword ? "text" : "password"}
+                    value={login.password}
+                    onChange={e => setLogin(l => ({ ...l, password: e.target.value }))}
+                    required
+                    placeholder="Your account password"
+                    className="auth3-input auth3-input--with-prefix auth3-input--with-suffix"
+                  />
+                  <button type="button" className="auth3-input-eye" onClick={() => setShowLoginPassword(!showLoginPassword)}>
+                    {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
-              )}
+              </div>
 
               {notice && (
                 <div className={`auth3-notice auth3-notice--${notice.kind}`}>
@@ -335,22 +303,15 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
               )}
 
               <div className="auth3-actions">
-                {otpSent && (
-                  <button type="button" className="auth3-resend" onClick={() => void requestOtp()} disabled={isSaving || !login.mobile}>
-                    Resend OTP
-                  </button>
-                )}
                 <button
                   className="auth3-submit"
-                  disabled={isSaving || !login.mobile || (otpSent && otpDigits.join("").length !== 6)}
+                  disabled={isSaving || !login.mobile || login.password.length < 6}
                   type="submit"
                 >
                   {isSaving ? (
                     <span className="auth3-spinner" />
-                  ) : otpSent ? (
-                    <><CheckCircle size={17} /> Verify & Enter Workspace</>
                   ) : (
-                    <>Send OTP <ArrowRight size={17} /></>
+                    <><LogIn size={17} /> Sign In</>
                   )}
                 </button>
               </div>
@@ -364,7 +325,7 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
 
           {/* REGISTER FORM — Stepped */}
           {mode === "register" && (
-            <form className="auth3-form" onSubmit={step < REGISTER_STEPS.length - 1 ? e => { e.preventDefault(); setStep(s => s + 1); } : submit}>
+            <form className="auth3-form" onSubmit={step < REGISTER_STEPS.length - 1 ? e => { e.preventDefault(); if (canContinueRegisterStep()) setStep(s => s + 1); } : submit}>
               <div className="auth3-form-header">
                 <h1>{REGISTER_STEPS[step].title}</h1>
                 <p>{REGISTER_STEPS[step].subtitle}</p>
@@ -380,7 +341,6 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
                 </div>
               </div>
 
-              {/* Step 0 — Business */}
               {step === 0 && (
                 <>
                   <div className="auth3-field">
@@ -391,37 +351,39 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
                     <label>Owner / Manager Name *</label>
                     <input className="auth3-input" value={form.ownerName} onChange={e => updateField("ownerName", e.target.value)} required placeholder="Your full name" />
                   </div>
-                </>
-              )}
-
-              {/* Step 1 — Contact */}
-              {step === 1 && (
-                <>
                   <div className="auth3-field">
                     <label>Mobile Number *</label>
                     <div className="auth3-input-wrap">
                       <span className="auth3-input-prefix"><Phone size={16} /> +91</span>
-                      <input className="auth3-input auth3-input--with-prefix" value={form.mobile} onChange={e => updateField("mobile", e.target.value)} required inputMode="tel" placeholder="9876543210" />
+                      <input className="auth3-input auth3-input--with-prefix" value={form.mobile} onChange={e => updateField("mobile", e.target.value.replace(/\D/g, "").slice(0, 10))} required inputMode="tel" placeholder="9876543210" />
                     </div>
                   </div>
                   <div className="auth3-field">
-                    <label>Email Address</label>
-                    <input className="auth3-input" value={form.email} onChange={e => updateField("email", e.target.value)} type="email" placeholder="you@business.com" />
-                  </div>
-                  <div className="auth3-field">
-                    <label>Invoice Prefix</label>
-                    <input className="auth3-input" value={form.invoicePrefix} onChange={e => updateField("invoicePrefix", e.target.value.toUpperCase())} placeholder="INV (optional)" maxLength={6} />
-                    <span className="auth3-hint">Your invoices will be numbered INV-001, INV-002…</span>
+                    <label>Password *</label>
+                    <div className="auth3-input-wrap">
+                      <input
+                        className="auth3-input auth3-input--with-suffix"
+                        type={showPassword ? "text" : "password"}
+                        value={form.password}
+                        onChange={e => updateField("password", e.target.value)}
+                        required
+                        minLength={6}
+                        placeholder="At least 6 characters"
+                      />
+                      <button type="button" className="auth3-input-eye" onClick={() => setShowPassword(!showPassword)}>
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    <span className="auth3-hint">Use this password to sign in next time — no OTP needed.</span>
                   </div>
                 </>
               )}
 
-              {/* Step 2 — Location */}
-              {step === 2 && (
+              {step === 1 && (
                 <>
                   <div className="auth3-field">
                     <label>GSTIN</label>
-                    <input className="auth3-input" value={form.gstin} onChange={e => updateField("gstin", e.target.value.toUpperCase())} placeholder="27AABCU9603R1ZX (optional)" maxLength={15} />
+                    <input className="auth3-input" value={form.gstin} onChange={e => updateField("gstin", e.target.value.toUpperCase())} placeholder="Optional — add later in Settings" maxLength={15} />
                   </div>
                   <div className="auth3-row">
                     <div className="auth3-field">
@@ -435,48 +397,17 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
                   </div>
                   <div className="auth3-field">
                     <label>Pincode</label>
-                    <input className="auth3-input" value={form.pincode} onChange={e => updateField("pincode", e.target.value)} placeholder="600001" inputMode="numeric" maxLength={6} />
+                    <input className="auth3-input" value={form.pincode} onChange={e => updateField("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="600001" inputMode="numeric" maxLength={6} />
                   </div>
-                </>
-              )}
-
-              {/* Step 3 — Password */}
-              {step === 3 && (
-                <>
                   <div className="auth3-field">
-                    <label>Password</label>
-                    <div className="auth3-input-wrap">
-                      <input
-                        className="auth3-input auth3-input--with-suffix"
-                        type={showPassword ? "text" : "password"}
-                        value={form.password}
-                        onChange={e => updateField("password", e.target.value)}
-                        placeholder="Choose a strong password"
-                      />
-                      <button type="button" className="auth3-input-eye" onClick={() => setShowPassword(!showPassword)}>
-                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                    {form.password && (
-                      <div className="auth3-password-strength">
-                        {["Length", "Uppercase", "Number"].map((req, i) => {
-                          const checks = [form.password.length >= 8, /[A-Z]/.test(form.password), /\d/.test(form.password)];
-                          return (
-                            <span key={req} className={`auth3-strength-chip ${checks[i] ? "met" : ""}`}>
-                              {checks[i] ? <CheckCircle size={11} /> : null} {req}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <label>Invoice Prefix</label>
+                    <input className="auth3-input" value={form.invoicePrefix} onChange={e => updateField("invoicePrefix", e.target.value.toUpperCase())} placeholder="INV (optional)" maxLength={6} />
                   </div>
 
                   <div className="auth3-summary-card">
-                    <h4>Account Summary</h4>
+                    <h4>Ready to start</h4>
                     <div className="auth3-summary-row"><span>Business</span><strong>{form.businessName}</strong></div>
-                    <div className="auth3-summary-row"><span>Owner</span><strong>{form.ownerName}</strong></div>
                     <div className="auth3-summary-row"><span>Mobile</span><strong>+91 {form.mobile}</strong></div>
-                    {form.gstin && <div className="auth3-summary-row"><span>GSTIN</span><strong>{form.gstin}</strong></div>}
                   </div>
                 </>
               )}
@@ -493,13 +424,13 @@ export default function TenantOnboarding({ initialMode = "login", onReady, onBac
                     <ArrowLeft size={16} /> Back
                   </button>
                 )}
-                <button className="auth3-submit" disabled={isSaving} type="submit">
+                <button className="auth3-submit" disabled={isSaving || (step === 0 && !canContinueRegisterStep())} type="submit">
                   {isSaving ? (
                     <span className="auth3-spinner" />
                   ) : step < REGISTER_STEPS.length - 1 ? (
                     <>Continue <ArrowRight size={17} /></>
                   ) : (
-                    <><Sparkles size={17} /> Create Workspace</>
+                    <><Sparkles size={17} /> Start Using VastraBook</>
                   )}
                 </button>
               </div>

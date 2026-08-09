@@ -1487,8 +1487,29 @@ function EditItemModal({
   onWorkspaceRefresh,
   parties
 }: EditItemModalProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCancel();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onCancel]);
+
   return (
-    <div className="mbb-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-item-title">
+    <div
+      className="mbb-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-item-title"
+      onClick={event => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
       <div className="mbb-edit-modal">
         <div className="mbb-edit-header">
           <h2 id="edit-item-title">{isCreating ? "Create Item" : "Edit Item"}</h2>

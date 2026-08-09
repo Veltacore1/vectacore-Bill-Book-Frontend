@@ -342,6 +342,23 @@ function StaffAttendanceView({
     void loadPayrollData();
   }, [loadPayrollData]);
 
+  useEffect(() => {
+    const overlaysOpen = showCreate || Boolean(payrollToPay);
+    if (!overlaysOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (payrollToPay) {
+        setPayrollToPay(null);
+        return;
+      }
+      if (showCreate) {
+        setShowCreate(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, payrollToPay]);
+
   const updateAttendance = async (staffId: string, status: AttendanceStatusValue) => {
     if (!canWriteStaff) {
       setNotice("Your role can view staff attendance but cannot update attendance.");
@@ -733,8 +750,17 @@ function StaffAttendanceView({
         </section>
       </div>
       {showCreate && canWriteStaff && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveStaff}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveStaff}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Add Staff</h2>
               <button type="button" onClick={() => setShowCreate(false)} aria-label="Close">
@@ -769,8 +795,17 @@ function StaffAttendanceView({
         </div>
       )}
       {payrollToPay && canWriteStaff && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal payroll-paid-modal" onSubmit={submitMarkPayrollPaid}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setPayrollToPay(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal payroll-paid-modal"
+            onSubmit={submitMarkPayrollPaid}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Mark Salary Paid</h2>
               <button type="button" onClick={() => setPayrollToPay(null)} aria-label="Close">
@@ -1035,6 +1070,31 @@ function ManageUsersView({
     void refreshActivity();
   }, [refreshActivity]);
 
+  useEffect(() => {
+    const overlaysOpen = showCreate || Boolean(editDraft) || showCa || Boolean(actionMenuUserId);
+    if (!overlaysOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (editDraft) {
+        setEditDraft(null);
+        return;
+      }
+      if (showCreate) {
+        setShowCreate(false);
+        return;
+      }
+      if (showCa) {
+        setShowCa(false);
+        return;
+      }
+      if (actionMenuUserId) {
+        setActionMenuUserId("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, editDraft, showCa, actionMenuUserId]);
+
   const saveUser = async (event: FormEvent) => {
     event.preventDefault();
     if (!canCreateUsers) {
@@ -1045,7 +1105,7 @@ function ManageUsersView({
       setIsSaving(true);
       await createTenantUser(draft);
       await onWorkspaceRefresh();
-      setNotice("User saved to Postgres.");
+      setNotice(`User saved. They can sign in with mobile ${draft.mobile} and the same number as the initial password.`);
       setShowCreate(false);
       setDraft({ firstName: "", mobile: "", role: "salesman" });
     } catch (error) {
@@ -1178,7 +1238,17 @@ function ManageUsersView({
       setShowCa(true);
       return;
     }
-    onNavigate("settings");
+    const settingsDeepLinks: Record<string, string> = {
+      Account: "settings-account",
+      "Manage Business": "settings-business",
+      "Invoice Settings": "settings-invoice",
+      "Print Settings": "settings-print",
+      Reminders: "settings-reminders",
+      Pricing: "settings-pricing",
+      "Refer & Earn": "settings-refer",
+      "Help And Support": "settings-help"
+    };
+    onNavigate(settingsDeepLinks[label] || "settings");
   };
 
   if (!usersPermission.view) {
@@ -1225,7 +1295,9 @@ function ManageUsersView({
       <main className="settings-tool-main">
         <div className="settings-main-header">
           <h1>Manage Users</h1>
-          <button aria-label="Help" type="button"><HelpCircle size={18} /></button>
+          <button aria-label="Help" type="button" onClick={() => onNavigate("settings-help")}>
+            <HelpCircle size={18} />
+          </button>
         </div>
         {notice && <div className="sales-action-strip">{notice}</div>}
         {(!canCreateUsers || !canManageUsers) && <PermissionReadOnlyBanner moduleName="tenant users" />}
@@ -1324,8 +1396,17 @@ function ManageUsersView({
         {isActivityLoading && <small className="manage-users-activity-note">Refreshing activity count...</small>}
       </main>
       {showCreate && canCreateUsers && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveUser}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveUser}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Add New User</h2>
               <button type="button" onClick={() => setShowCreate(false)} aria-label="Close">
@@ -1339,7 +1420,8 @@ function ManageUsersView({
               </label>
               <label>
                 <span>Mobile Number</span>
-                <input required value={draft.mobile} onChange={event => setDraft(current => ({ ...current, mobile: event.target.value }))} />
+                <input required value={draft.mobile} onChange={event => setDraft(current => ({ ...current, mobile: event.target.value.replace(/\D/g, "").slice(0, 10) }))} inputMode="tel" placeholder="9876543210" />
+                <span className="auth3-hint">Initial login password is the same mobile number — no OTP needed.</span>
               </label>
               <label>
                 <span>Role Type</span>
@@ -1359,8 +1441,17 @@ function ManageUsersView({
         </div>
       )}
       {editDraft && canManageUsers && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveEditedUser}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setEditDraft(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveEditedUser}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Edit User</h2>
               <button type="button" onClick={() => setEditDraft(null)} aria-label="Close">
@@ -1407,8 +1498,17 @@ function ManageUsersView({
         </div>
       )}
       {showCa && canManageCaAccess && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveCa}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCa(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveCa}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Add Your CA</h2>
               <button type="button" onClick={() => setShowCa(false)} aria-label="Close">
@@ -1550,6 +1650,27 @@ function OnlineOrdersView({
         { label: "Delivered", done: selectedOrder.dispatchStatus === "delivered" }
       ]
     : [];
+
+  useEffect(() => {
+    const overlaysOpen = showCreate || showStoreManager || Boolean(selectedOrderId);
+    if (!overlaysOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showCreate) {
+        setShowCreate(false);
+        return;
+      }
+      if (selectedOrderId) {
+        setSelectedOrderId("");
+        return;
+      }
+      if (showStoreManager) {
+        setShowStoreManager(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, showStoreManager, selectedOrderId]);
 
   const openCreateOrder = () => {
     if (!canCreateOrders) {
@@ -1842,8 +1963,16 @@ function OnlineOrdersView({
         </div>
       </div>
       {showStoreManager && (
-        <div className="sales-register-modal-backdrop">
-          <div className="sales-register-modal purchase-register-modal online-store-manager-modal">
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowStoreManager(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <div
+            className="sales-register-modal purchase-register-modal online-store-manager-modal"
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Manage Online Store</h2>
               <button type="button" onClick={() => setShowStoreManager(false)} aria-label="Close">
@@ -1906,8 +2035,13 @@ function OnlineOrdersView({
         </div>
       )}
       {selectedOrder && (
-        <div className="sales-register-modal-backdrop">
-          <aside className="online-order-detail-drawer">
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setSelectedOrderId("")}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <aside className="online-order-detail-drawer" onClick={event => event.stopPropagation()}>
             <header>
               <div>
                 <span>{selectedOrder.orderNumber}</span>
@@ -1971,8 +2105,17 @@ function OnlineOrdersView({
         </div>
       )}
       {showCreate && canCreateOrders && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveOrder}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveOrder}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Create Online Order</h2>
               <button type="button" onClick={() => setShowCreate(false)} aria-label="Close">
@@ -2216,6 +2359,23 @@ function SmsMarketingView({
         { label: selectedCampaign.status === "cancelled" ? "Cancelled" : "Delivery Closed", done: ["completed", "cancelled"].includes(selectedCampaign.status) }
       ]
     : [];
+
+  useEffect(() => {
+    const overlaysOpen = showCreate || Boolean(selectedCampaignId);
+    if (!overlaysOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showCreate) {
+        setShowCreate(false);
+        return;
+      }
+      if (selectedCampaignId) {
+        setSelectedCampaignId("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, selectedCampaignId]);
 
   const openCreateCampaign = () => {
     if (!canCreateCampaigns) {
@@ -2509,8 +2669,13 @@ function SmsMarketingView({
         </div>
       </div>
       {selectedCampaign && (
-        <div className="sales-register-modal-backdrop">
-          <aside className="online-order-detail-drawer sms-campaign-detail-drawer">
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setSelectedCampaignId("")}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <aside className="online-order-detail-drawer sms-campaign-detail-drawer" onClick={event => event.stopPropagation()}>
             <header>
               <div>
                 <span>{selectedCampaign.campaignNumber}</span>
@@ -2588,8 +2753,17 @@ function SmsMarketingView({
         </div>
       )}
       {showCreate && canCreateCampaigns && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveCampaign}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveCampaign}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="sales-register-modal-header">
               <h2>Create SMS Campaign</h2>
               <button type="button" onClick={() => setShowCreate(false)} aria-label="Close">

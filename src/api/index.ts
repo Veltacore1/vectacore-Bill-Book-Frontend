@@ -8,7 +8,7 @@ export {
 export type { SalesRegisterInput, PaymentReceiptDetails } from "./core";
 
 export {
-  sendLoginOtp, verifyLoginOtp, registerTextileTenant, getActivityFeed,
+  loginWithPassword, sendLoginOtp, verifyLoginOtp, registerTextileTenant, getActivityFeed,
   updateAccountSettings, updateBusinessSettings, updateInvoiceSettings, updateReminderSettings,
   getCAReportSharing, shareCAReports, revokeCAReportSharing,
   getSupportTickets, createSupportTicket, resolveSupportTicket,

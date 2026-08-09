@@ -68,20 +68,6 @@ import type {
 } from "../types";
 import { getModulePermission } from "../types";
 
-interface SettingsProps {
-  business: Business;
-  settings: SettingsData | null;
-  providerStatus: Partial<Record<string, ProviderStatus>>;
-  users: Array<{ id: string; name: string; mobile: string; role: string; isActive: boolean }>;
-  items: Item[];
-  invoices: SalesInvoice[];
-  onWorkspaceRefresh: () => Promise<unknown>;
-  onNavigate: (tab: string) => void;
-  onBack: () => void;
-  onLogout: () => void;
-  modulePermissions?: ModulePermissions;
-}
-
 type SettingsView =
   | "account"
   | "business"
@@ -94,6 +80,21 @@ type SettingsView =
   | "pricing"
   | "refer"
   | "help";
+
+interface SettingsProps {
+  business: Business;
+  settings: SettingsData | null;
+  providerStatus: Partial<Record<string, ProviderStatus>>;
+  users: Array<{ id: string; name: string; mobile: string; role: string; isActive: boolean }>;
+  items: Item[];
+  invoices: SalesInvoice[];
+  initialView?: SettingsView;
+  onWorkspaceRefresh: () => Promise<unknown>;
+  onNavigate: (tab: string) => void;
+  onBack: () => void;
+  onLogout: () => void;
+  modulePermissions?: ModulePermissions;
+}
 
 type Notice = { kind: "success" | "error"; text: string } | null;
 type SavingKey = "account" | "business" | "invoice" | "reminders" | null;
@@ -290,6 +291,7 @@ export default function Settings({
   users,
   items,
   invoices,
+  initialView = "invoice",
   onWorkspaceRefresh,
   onNavigate,
   onBack,
@@ -304,7 +306,7 @@ export default function Settings({
   const canWriteSettings = settingsPermission.create || settingsPermission.manage;
   const canCreateUsers = usersPermission.create;
   const canManageCaAccess = canWriteSettings && usersPermission.create;
-  const [view, setView] = useState<SettingsView>("invoice");
+  const [view, setView] = useState<SettingsView>(initialView);
   const [accountDraft, setAccountDraft] = useState(source.account);
   const [businessDraft, setBusinessDraft] = useState(source.businessProfile);
   const [invoiceDraft, setInvoiceDraft] = useState(source.invoice);
@@ -333,7 +335,21 @@ export default function Settings({
   const [supportStatusFilter, setSupportStatusFilter] = useState<SupportTicket["status"] | "all">("all");
   const [isSupportLoading, setIsSupportLoading] = useState(false);
   const [isSupportSaving, setIsSupportSaving] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const notificationCursorRef = useRef(new Date().toISOString());
+
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
+
+  useEffect(() => {
+    if (!showShortcuts) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowShortcuts(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showShortcuts]);
 
   useEffect(() => {
     setAccountDraft(source.account);
@@ -871,6 +887,11 @@ export default function Settings({
             {notice.text}
           </div>
         )}
+        {showShortcuts && (
+          <div className="sales-action-strip settings-shortcuts-strip" role="status">
+            Shortcuts: Ctrl+S save · Esc close overlays · B POS · N new invoice · / search. Press Esc or the shortcuts button again to hide.
+          </div>
+        )}
         {!canWriteSettings && (
           <div className="permission-readonly-banner settings-readonly-banner">
             <LockKeyhole size={16} />
@@ -885,6 +906,9 @@ export default function Settings({
               onReset={resetDrafts}
               onSave={saveAccount}
               isSaving={saving === "account"}
+              onOpenHelp={() => setView("help")}
+              onOpenBusiness={() => setView("business")}
+              onToggleShortcuts={() => setShowShortcuts(current => !current)}
             />
           )}
           {view === "business" && (
@@ -930,6 +954,7 @@ export default function Settings({
               canManageCaAccess={canManageCaAccess}
               onAddUser={() => onNavigate("manage-users")}
               onAddCa={() => setView("ca-reports")}
+              onOpenHelp={() => setView("help")}
             />
           )}
           {view === "activity" && (
@@ -975,7 +1000,18 @@ export default function Settings({
               isPreparing={isCAPreparing}
             />
           )}
-          {view === "pricing" && <PricingSettings business={businessDraft} />}
+          {view === "pricing" && (
+            <PricingSettings
+              business={businessDraft}
+              onOpenHelp={() => setView("help")}
+              onUpgradeNotice={() => setNotice({
+                kind: "success",
+                text: businessDraft.supportEmail || businessDraft.supportPhone
+                  ? `Contact support to upgrade (${businessDraft.supportEmail || businessDraft.supportPhone}).`
+                  : "Contact VastraBook support to upgrade this tenant plan."
+              })}
+            />
+          )}
           {view === "refer" && (
             <ReferEarnSettings
               business={businessDraft}
@@ -985,6 +1021,20 @@ export default function Settings({
               onRefresh={refreshReferralInvites}
               onCreateInvite={createInvite}
               onActivateInvite={activateInvite}
+              onShareInvite={async () => {
+                const code = businessDraft.referralCode;
+                if (!code) {
+                  setNotice({ kind: "error", text: "Referral code is not configured for this tenant." });
+                  return;
+                }
+                const shareText = `Join VastraBook with my referral code ${code}`;
+                try {
+                  await navigator.clipboard.writeText(shareText);
+                  setNotice({ kind: "success", text: `Referral invite copied: ${code}` });
+                } catch {
+                  setNotice({ kind: "success", text: shareText });
+                }
+              }}
               isLoading={isReferralLoading}
               isSaving={isReferralSaving}
             />
@@ -1000,6 +1050,12 @@ export default function Settings({
               onRefresh={() => void refreshSupportTickets()}
               onCreateTicket={createTicket}
               onResolveTicket={resolveTicket}
+              onStartChat={() => setNotice({
+                kind: "success",
+                text: businessDraft.supportPhone || businessDraft.supportEmail
+                  ? `Chat/call support: ${businessDraft.supportPhone || businessDraft.supportEmail}`
+                  : "Support contact is not configured. Open a ticket below."
+              })}
               isLoading={isSupportLoading}
               isSaving={isSupportSaving}
             />
@@ -1037,21 +1093,27 @@ function AccountSettings({
   onChange,
   onReset,
   onSave,
-  isSaving
+  isSaving,
+  onOpenHelp,
+  onOpenBusiness,
+  onToggleShortcuts
 }: {
   account: SettingsData["account"];
   onChange: (account: SettingsData["account"]) => void;
   onReset: () => void;
   onSave: () => void;
   isSaving: boolean;
+  onOpenHelp: () => void;
+  onOpenBusiness: () => void;
+  onToggleShortcuts: () => void;
 }) {
   return (
     <>
       <SettingsHeader title="Account Settings" subtitle="Manage the active tenant user profile">
-        <button className="settings-icon-btn" aria-label="Keyboard shortcuts" type="button">
+        <button className="settings-icon-btn" aria-label="Keyboard shortcuts" type="button" onClick={onToggleShortcuts}>
           <Keyboard size={16} />
         </button>
-        <button className="settings-chat-btn" type="button">
+        <button className="settings-chat-btn" type="button" onClick={onOpenHelp}>
           <MessageCircle size={15} />
           Chat Support
         </button>
@@ -1063,7 +1125,7 @@ function AccountSettings({
 
       <div className="settings-suggestion-banner">
         <strong>Help us make this billing workspace better</strong>
-        <button type="button">
+        <button type="button" onClick={onOpenHelp}>
           <Share2 size={15} />
           Share Suggestion
         </button>
@@ -1106,7 +1168,7 @@ function AccountSettings({
             <span>User ID</span>
             <strong>{account.id || "Not synced"}</strong>
           </div>
-          <button type="button">View Tenant</button>
+          <button type="button" onClick={onOpenBusiness}>View Tenant</button>
         </div>
       </section>
     </>
@@ -1648,20 +1710,22 @@ function ManageUsersSettings({
   canCreateUsers,
   canManageCaAccess,
   onAddUser,
-  onAddCa
+  onAddCa,
+  onOpenHelp
 }: {
   users: SettingsProps["users"];
   canCreateUsers: boolean;
   canManageCaAccess: boolean;
   onAddUser: () => void;
   onAddCa: () => void;
+  onOpenHelp: () => void;
 }) {
   const activeUsers = users.filter(user => user.isActive);
 
   return (
     <>
       <SettingsHeader title="Manage Users">
-        <button aria-label="Help" className="settings-icon-btn" type="button"><HelpCircle size={18} /></button>
+        <button aria-label="Help" className="settings-icon-btn" type="button" onClick={onOpenHelp}><HelpCircle size={18} /></button>
       </SettingsHeader>
       <div className="manage-users-stat-grid">
         <div className="business-stat-card active">
@@ -2128,11 +2192,19 @@ function CaReportsSettings({
   );
 }
 
-function PricingSettings({ business }: { business: SettingsData["businessProfile"] }) {
+function PricingSettings({
+  business,
+  onOpenHelp,
+  onUpgradeNotice
+}: {
+  business: SettingsData["businessProfile"];
+  onOpenHelp: () => void;
+  onUpgradeNotice: () => void;
+}) {
   return (
     <>
       <SettingsHeader title="Pricing" subtitle="Current subscription and available upgrades">
-        <button className="settings-chat-btn" type="button">
+        <button className="settings-chat-btn" type="button" onClick={onOpenHelp}>
           <MessageCircle size={15} />
           Chat Support
         </button>
@@ -2146,7 +2218,7 @@ function PricingSettings({ business }: { business: SettingsData["businessProfile
         <div>
           <span>Valid Till</span>
           <strong>{formatIsoDate(business.planValidTill)}</strong>
-          <button type="button">Upgrade Plan</button>
+          <button type="button" onClick={onUpgradeNotice}>Upgrade Plan</button>
         </div>
       </section>
       <div className="settings-card-grid three">
@@ -2171,6 +2243,7 @@ function ReferEarnSettings({
   onRefresh,
   onCreateInvite,
   onActivateInvite,
+  onShareInvite,
   isLoading,
   isSaving
 }: {
@@ -2181,6 +2254,7 @@ function ReferEarnSettings({
   onRefresh: () => void;
   onCreateInvite: () => void;
   onActivateInvite: (invite: ReferralInvite) => void;
+  onShareInvite: () => void | Promise<void>;
   isLoading: boolean;
   isSaving: boolean;
 }) {
@@ -2193,7 +2267,7 @@ function ReferEarnSettings({
           <RefreshCw size={15} />
           Refresh
         </button>
-        <button className="settings-purple-btn" type="button">
+        <button className="settings-purple-btn" type="button" onClick={() => void onShareInvite()}>
           <Share2 size={15} />
           Share Invite
         </button>
@@ -2287,6 +2361,7 @@ function HelpSupportSettings({
   onRefresh,
   onCreateTicket,
   onResolveTicket,
+  onStartChat,
   isLoading,
   isSaving
 }: {
@@ -2299,6 +2374,7 @@ function HelpSupportSettings({
   onRefresh: () => void;
   onCreateTicket: () => void;
   onResolveTicket: (ticket: SupportTicket) => void;
+  onStartChat: () => void;
   isLoading: boolean;
   isSaving: boolean;
 }) {
@@ -2309,7 +2385,7 @@ function HelpSupportSettings({
           <RefreshCw size={15} />
           Refresh
         </button>
-        <button className="settings-purple-btn" type="button">
+        <button className="settings-purple-btn" type="button" onClick={onStartChat}>
           <MessageCircle size={15} />
           Start Chat
         </button>
@@ -2443,7 +2519,16 @@ function HelpSupportSettings({
             "How to restore deleted users",
             "How to share reports with CA"
           ].map(topic => (
-            <button className="settings-help-row" key={topic} type="button">
+            <button
+              className="settings-help-row"
+              key={topic}
+              type="button"
+              onClick={() => onDraftChange({
+                ...draft,
+                subject: topic,
+                message: draft.message || `Need help with: ${topic}`
+              })}
+            >
               <span>{topic}</span>
               <ChevronDown size={16} />
             </button>

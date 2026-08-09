@@ -1,16 +1,11 @@
-import path from "node:path";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  resolve: {
-    alias: {
-      "css.escape": path.resolve(__dirname, "src/test/cssEscapeShim.js"),
-    },
-  },
+  plugins: [react()],
   test: {
+    environment: 'jsdom',
     globals: true,
-    environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    include: ['src/**/*.test.{ts,tsx}'],
   },
-});
+})

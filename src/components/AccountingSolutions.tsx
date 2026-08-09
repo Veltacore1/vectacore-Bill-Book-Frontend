@@ -47,7 +47,7 @@ const UNLINKED_ACCOUNT_ID = "__unlinked_transactions__";
 
 export default function AccountingSolutions({ view, accounting, invoices, onNavigate, onWorkspaceRefresh }: AccountingSolutionsProps) {
   if (view === "cash-bank") return <CashBankView accounting={accounting} onWorkspaceRefresh={onWorkspaceRefresh} />;
-  if (view === "e-invoicing") return <EInvoicingView invoices={invoices} onWorkspaceRefresh={onWorkspaceRefresh} />;
+  if (view === "e-invoicing") return <EInvoicingView invoices={invoices} onNavigate={onNavigate} onWorkspaceRefresh={onWorkspaceRefresh} />;
   if (view === "automated-bills") return <AutomatedBillsView accounting={accounting} onWorkspaceRefresh={onWorkspaceRefresh} />;
   return <ExpensesView accounting={accounting} onNavigate={onNavigate} onWorkspaceRefresh={onWorkspaceRefresh} />;
 }
@@ -63,6 +63,8 @@ function CashBankView({
   const [modal, setModal] = useState<"money" | "transfer" | "account" | null>(null);
   const [notice, setNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [dateRange, setDateRange] = useState<"7" | "30" | "month" | "all">("30");
+  const [showDateMenu, setShowDateMenu] = useState(false);
   const [moneyDraft, setMoneyDraft] = useState({
     accountId: accounting.bankAccounts[0]?.id ?? "",
     transactionType: "deposit" as "deposit" | "withdrawal",
@@ -100,10 +102,13 @@ function CashBankView({
   const totalBalance = accountBalance + unlinkedBalance;
   const selectedAccount = accounting.bankAccounts.find(account => account.id === selectedAccountId);
   const visibleTransactions = useMemo(() => {
-    if (selectedAccountId === UNLINKED_ACCOUNT_ID) return unlinkedTransactions;
-    if (!selectedAccount) return [];
-    return accounting.bankTransactions.filter(row => row.accountId === selectedAccount.id);
-  }, [accounting.bankTransactions, selectedAccount, selectedAccountId, unlinkedTransactions]);
+    const accountRows = selectedAccountId === UNLINKED_ACCOUNT_ID
+      ? unlinkedTransactions
+      : !selectedAccount
+        ? []
+        : accounting.bankTransactions.filter(row => row.accountId === selectedAccount.id);
+    return accountRows.filter(row => transactionInDateRange(row.date, dateRange));
+  }, [accounting.bankTransactions, dateRange, selectedAccount, selectedAccountId, unlinkedTransactions]);
 
   useEffect(() => {
     const firstAccountId = accounting.bankAccounts[0]?.id ?? "";
@@ -114,6 +119,30 @@ function CashBankView({
       toAccountId: current.toAccountId || accounting.bankAccounts[1]?.id || firstAccountId
     }));
   }, [accounting.bankAccounts]);
+
+  useEffect(() => {
+    if (!modal && !showDateMenu) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (modal) {
+        setModal(null);
+        return;
+      }
+      if (showDateMenu) {
+        setShowDateMenu(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modal, showDateMenu]);
+
+  const dateRangeLabel = dateRange === "7"
+    ? "Last 7 Days"
+    : dateRange === "30"
+      ? "Last 30 Days"
+      : dateRange === "month"
+        ? "This Month"
+        : "All Time";
 
   const exportTransactions = () => {
     const rows = [
@@ -243,10 +272,40 @@ function CashBankView({
               <button className="active" type="button">Transactions</button>
             </div>
             <div className="cash-filter-row">
-              <button className="sales-filter-btn" type="button">
-                <span><CalendarDays size={16} /> Last 30 Days</span>
-                <ChevronDown size={16} />
-              </button>
+              <div className="cash-date-filter">
+                <button
+                  className="sales-filter-btn"
+                  type="button"
+                  aria-expanded={showDateMenu}
+                  aria-label="Transaction date range"
+                  onClick={() => setShowDateMenu(current => !current)}
+                >
+                  <span><CalendarDays size={16} /> {dateRangeLabel}</span>
+                  <ChevronDown size={16} />
+                </button>
+                {showDateMenu && (
+                  <div className="voucher-action-menu cash-date-menu" role="menu">
+                    {([
+                      ["7", "Last 7 Days"],
+                      ["30", "Last 30 Days"],
+                      ["month", "This Month"],
+                      ["all", "All Time"]
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setDateRange(value);
+                          setShowDateMenu(false);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button className="cash-download-btn" aria-label="Download" onClick={exportTransactions} type="button">
                 <ArrowDownToLine size={18} />
               </button>
@@ -291,8 +350,17 @@ function CashBankView({
         </div>
       </div>
       {modal === "money" && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveMoney}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setModal(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveMoney}
+            onClick={event => event.stopPropagation()}
+          >
             <ModalHeader title="Add / Reduce Money" onClose={() => setModal(null)} />
             <div className="sales-register-form-grid">
               <label>
@@ -322,8 +390,17 @@ function CashBankView({
         </div>
       )}
       {modal === "transfer" && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveTransfer}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setModal(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveTransfer}
+            onClick={event => event.stopPropagation()}
+          >
             <ModalHeader title="Transfer Money" onClose={() => setModal(null)} />
             <div className="sales-register-form-grid">
               <label>
@@ -352,8 +429,17 @@ function CashBankView({
         </div>
       )}
       {modal === "account" && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveAccount}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setModal(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveAccount}
+            onClick={event => event.stopPropagation()}
+          >
             <ModalHeader title="Add New Bank Account" onClose={() => setModal(null)} />
             <div className="sales-register-form-grid">
               <label>
@@ -421,7 +507,9 @@ function AutomatedBillsView({
   onWorkspaceRefresh: () => Promise<void>;
 }) {
   const [showCreate, setShowCreate] = useState(false);
-  const [showActivation, setShowActivation] = useState(true);
+  const [showActivation, setShowActivation] = useState(() => accounting.automatedBills.length === 0);
+  const [showInfo, setShowInfo] = useState(false);
+  const [showKeyboard, setShowKeyboard] = useState(false);
   const [notice, setNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [draft, setDraft] = useState({
@@ -430,6 +518,38 @@ function AutomatedBillsView({
     frequency: "monthly",
     nextDueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   });
+
+  useEffect(() => {
+    if (accounting.automatedBills.length > 0) {
+      setShowActivation(false);
+    }
+  }, [accounting.automatedBills.length]);
+
+  useEffect(() => {
+    if (!showCreate && !showInfo && !showKeyboard) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (showCreate) {
+          setShowCreate(false);
+          return;
+        }
+        if (showInfo) {
+          setShowInfo(false);
+          return;
+        }
+        if (showKeyboard) {
+          setShowKeyboard(false);
+        }
+        return;
+      }
+      if (!showCreate && !showInfo && (event.key === "n" || event.key === "N") && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLSelectElement)) {
+        setShowActivation(false);
+        setShowCreate(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, showInfo, showKeyboard]);
 
   const saveAutomatedBill = async (event: FormEvent) => {
     event.preventDefault();
@@ -453,20 +573,30 @@ function AutomatedBillsView({
         <div className="accounting-titlebar education-titlebar">
           <div className="education-title-left">
             <h1>Automated Bills</h1>
-            <button type="button">What is Automated Bills</button>
+            <button type="button" onClick={() => setShowInfo(true)}>What is Automated Bills</button>
           </div>
           {!showActivation && (
             <div className="mbb-header-actions">
               <button className="mbb-primary-btn expenses-create-btn" onClick={() => setShowCreate(true)} type="button">
                 Create Automated Bill
               </button>
-              <button className="mbb-icon-btn" aria-label="Keyboard shortcuts" type="button">
+              <button
+                className={`mbb-icon-btn ${showKeyboard ? "active" : ""}`}
+                aria-label="Keyboard shortcuts"
+                type="button"
+                onClick={() => setShowKeyboard(current => !current)}
+              >
                 <Keyboard size={18} />
               </button>
             </div>
           )}
         </div>
-        {notice && <div className="sales-action-strip">{notice}</div>}
+        {(notice || showKeyboard) && (
+          <div className="sales-action-strip">
+            {showKeyboard && <span>Shortcuts: N create bill, Escape closes dialogs.</span>}
+            {notice && <span>{notice}</span>}
+          </div>
+        )}
 
         {showActivation ? (
           <div className="education-content automated-bills-content">
@@ -547,8 +677,17 @@ function AutomatedBillsView({
         )}
       </div>
       {showCreate && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveAutomatedBill}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveAutomatedBill}
+            onClick={event => event.stopPropagation()}
+          >
             <ModalHeader title="Create Automated Bill" onClose={() => setShowCreate(false)} />
             <div className="sales-register-form-grid">
               <label>
@@ -576,15 +715,52 @@ function AutomatedBillsView({
           </form>
         </div>
       )}
+      {showInfo && (
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowInfo(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <div
+            className="sales-register-modal purchase-register-modal"
+            onClick={event => event.stopPropagation()}
+            onKeyDown={() => undefined}
+            role="dialog"
+            aria-modal="true"
+            aria-label="What is Automated Bills"
+          >
+            <div className="sales-register-modal-header">
+              <h2>What is Automated Bills</h2>
+              <button type="button" onClick={() => setShowInfo(false)} aria-label="Close">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="sales-register-form-grid">
+              <p className="wide">
+                Automated Bills schedule recurring amounts such as rent or subscriptions. Save a bill name, amount,
+                frequency, and next due date so VastraBook can track upcoming dues from Postgres.
+              </p>
+            </div>
+            <div className="sales-register-modal-footer">
+              <button type="button" className="mbb-primary-btn" onClick={() => setShowInfo(false)}>
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function EInvoicingView({
   invoices,
+  onNavigate,
   onWorkspaceRefresh
 }: {
   invoices: SalesInvoice[];
+  onNavigate: (tab: string) => void;
   onWorkspaceRefresh: () => Promise<void>;
 }) {
   const [notice, setNotice] = useState("");
@@ -593,6 +769,7 @@ function EInvoicingView({
   const [registerRows, setRegisterRows] = useState<EInvoiceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showActivation, setShowActivation] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const [qrPreview, setQrPreview] = useState<{ invoice: EInvoiceRecord; imageUrl: string } | null>(null);
   const workspaceRows = useMemo(() => invoices.map(invoiceToEInvoiceRecord), [invoices]);
   const visibleInvoices = registerRows.length ? registerRows : workspaceRows;
@@ -642,6 +819,22 @@ function EInvoicingView({
   useEffect(() => () => {
     if (qrPreview) URL.revokeObjectURL(qrPreview.imageUrl);
   }, [qrPreview]);
+
+  useEffect(() => {
+    if (!qrPreview && !showInfo) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (qrPreview) {
+        closeQrPreview();
+        return;
+      }
+      if (showInfo) {
+        setShowInfo(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [qrPreview, showInfo]);
 
   const generateInvoice = async (invoice: EInvoiceRecord) => {
     try {
@@ -711,9 +904,16 @@ function EInvoicingView({
         <div className="accounting-titlebar education-titlebar">
           <div className="education-title-left">
             <h1>e-Invoicing</h1>
-            <button type="button">What is e-Invoicing</button>
+            <button type="button" onClick={() => setShowInfo(true)}>What is e-Invoicing</button>
           </div>
-          <button className="chat-support-btn" type="button">
+          <button
+            className="chat-support-btn"
+            type="button"
+            onClick={() => {
+              setNotice("Opening Chat Support in Settings Help.");
+              onNavigate("settings-help");
+            }}
+          >
             <MessageCircle size={15} />
             Chat Support
           </button>
@@ -866,8 +1066,20 @@ function EInvoicingView({
           </>
         )}
         {qrPreview && (
-          <div className="sales-register-modal-backdrop">
-            <div className="einvoice-qr-modal">
+          <div
+            className="sales-register-modal-backdrop"
+            onClick={closeQrPreview}
+            onKeyDown={() => undefined}
+            role="presentation"
+          >
+            <div
+              className="einvoice-qr-modal"
+              onClick={event => event.stopPropagation()}
+              onKeyDown={() => undefined}
+              role="dialog"
+              aria-modal="true"
+              aria-label="IRN QR Code"
+            >
               <div className="sales-register-modal-header">
                 <h2>IRN QR Code</h2>
                 <button type="button" onClick={closeQrPreview} aria-label="Close">
@@ -883,6 +1095,42 @@ function EInvoicingView({
                   <span>{qrPreview.invoice.irn}</span>
                   <small>ACK {qrPreview.invoice.ackNumber || "-"}</small>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {showInfo && (
+          <div
+            className="sales-register-modal-backdrop"
+            onClick={() => setShowInfo(false)}
+            onKeyDown={() => undefined}
+            role="presentation"
+          >
+            <div
+              className="sales-register-modal purchase-register-modal"
+              onClick={event => event.stopPropagation()}
+              onKeyDown={() => undefined}
+              role="dialog"
+              aria-modal="true"
+              aria-label="What is e-Invoicing"
+            >
+              <div className="sales-register-modal-header">
+                <h2>What is e-Invoicing</h2>
+                <button type="button" onClick={() => setShowInfo(false)} aria-label="Close">
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="sales-register-form-grid">
+                <p className="wide">
+                  e-Invoicing registers each B2B tax invoice with the Invoice Registration Portal (IRP) and returns an
+                  IRN plus QR code. Generate IRNs from this register, preview QR codes, retry failures, and cancel when
+                  a document must be voided.
+                </p>
+              </div>
+              <div className="sales-register-modal-footer">
+                <button type="button" className="mbb-primary-btn" onClick={() => setShowInfo(false)}>
+                  Got it
+                </button>
               </div>
             </div>
           </div>
@@ -927,6 +1175,8 @@ function ExpensesView({
   const [query, setQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("All Expenses Categories");
+  const [dateRange, setDateRange] = useState<"30" | "365" | "month" | "all">("365");
+  const [showDateMenu, setShowDateMenu] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [notice, setNotice] = useState("");
@@ -951,9 +1201,47 @@ function ExpensesView({
         .join(" ")
         .toLowerCase()
         .includes(normalized);
-      return matchesCategory && matchesQuery;
+      const matchesDate = dateRange === "365"
+        ? (() => {
+            const parsed = Date.parse(expense.date);
+            if (Number.isNaN(parsed)) return true;
+            const cutoff = new Date();
+            cutoff.setHours(0, 0, 0, 0);
+            cutoff.setDate(cutoff.getDate() - 364);
+            return new Date(parsed) >= cutoff;
+          })()
+        : transactionInDateRange(expense.date, dateRange === "30" ? "30" : dateRange === "month" ? "month" : "all");
+      return matchesCategory && matchesQuery && matchesDate;
     });
-  }, [accounting.expenses, categoryFilter, query]);
+  }, [accounting.expenses, categoryFilter, dateRange, query]);
+
+  useEffect(() => {
+    if (!showCreate && !showDateMenu && !showKeyboard) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showCreate) {
+        setShowCreate(false);
+        return;
+      }
+      if (showDateMenu) {
+        setShowDateMenu(false);
+        return;
+      }
+      if (showKeyboard) {
+        setShowKeyboard(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, showDateMenu, showKeyboard]);
+
+  const dateRangeLabel = dateRange === "30"
+    ? "Last 30 Days"
+    : dateRange === "365"
+      ? "Last 365 Days"
+      : dateRange === "month"
+        ? "This Month"
+        : "All Time";
 
   const saveExpense = async (event: FormEvent) => {
     event.preventDefault();
@@ -1026,12 +1314,42 @@ function ExpensesView({
               )}
             </label>
           )}
-          <button className="sales-filter-btn" type="button">
-            <span><CalendarDays size={16} /> Last 365 Days</span>
-            <ChevronDown size={16} />
-          </button>
+          <div className="cash-date-filter">
+            <button
+              className="sales-filter-btn"
+              type="button"
+              aria-expanded={showDateMenu}
+              aria-label="Expense date range"
+              onClick={() => setShowDateMenu(current => !current)}
+            >
+              <span><CalendarDays size={16} /> {dateRangeLabel}</span>
+              <ChevronDown size={16} />
+            </button>
+            {showDateMenu && (
+              <div className="voucher-action-menu cash-date-menu" role="menu">
+                {([
+                  ["30", "Last 30 Days"],
+                  ["365", "Last 365 Days"],
+                  ["month", "This Month"],
+                  ["all", "All Time"]
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setDateRange(value);
+                      setShowDateMenu(false);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <label className="sales-filter-btn category-filter">
-            <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
+            <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)} aria-label="Expense category">
               {categories.map(category => <option key={category}>{category}</option>)}
             </select>
           </label>
@@ -1078,8 +1396,17 @@ function ExpensesView({
         </div>
       </div>
       {showCreate && (
-        <div className="sales-register-modal-backdrop">
-          <form className="sales-register-modal purchase-register-modal" onSubmit={saveExpense}>
+        <div
+          className="sales-register-modal-backdrop"
+          onClick={() => setShowCreate(false)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <form
+            className="sales-register-modal purchase-register-modal"
+            onSubmit={saveExpense}
+            onClick={event => event.stopPropagation()}
+          >
             <ModalHeader title="Create Expense" onClose={() => setShowCreate(false)} />
             <div className="sales-register-form-grid">
               <label>
@@ -1121,6 +1448,22 @@ function ExpensesView({
       )}
     </div>
   );
+}
+
+function transactionInDateRange(dateLabel: string, range: "7" | "30" | "month" | "all") {
+  if (range === "all") return true;
+  const parsed = Date.parse(dateLabel);
+  if (Number.isNaN(parsed)) return true;
+  const stamp = new Date(parsed);
+  const now = new Date();
+  if (range === "month") {
+    return stamp.getFullYear() === now.getFullYear() && stamp.getMonth() === now.getMonth();
+  }
+  const days = range === "7" ? 7 : 30;
+  const cutoff = new Date(now);
+  cutoff.setHours(0, 0, 0, 0);
+  cutoff.setDate(cutoff.getDate() - (days - 1));
+  return stamp >= cutoff;
 }
 
 function formatMoney(amount: number, decimals = 0) {

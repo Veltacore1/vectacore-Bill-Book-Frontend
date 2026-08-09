@@ -1,6 +1,22 @@
 import type { ActivityFeedItem, Business, CAReportSharingData, SettingsData, SupportTicket } from "../types";
 import { apiFetch, buildHeaders, cacheAccessToken, clearLegacyStoredTokens, formatApiDate, readJson, API_BASE } from "./core";
 
+export async function loginWithPassword(input: { mobile: string; password: string }) {
+  const response = await fetch(`${API_BASE}/auth/login`, {
+    method: "POST",
+    credentials: "include",
+    headers: await buildHeaders(undefined, { method: "POST", json: true }),
+    body: JSON.stringify({
+      mobile: input.mobile,
+      password: input.password
+    })
+  });
+  const data = await readJson<{ tokens: { access: string }; business?: Business; user?: unknown }>(response);
+  cacheAccessToken(data.tokens.access);
+  clearLegacyStoredTokens();
+  return data;
+}
+
 export async function sendLoginOtp(input: { mobile: string }) {
   const response = await fetch(`${API_BASE}/auth/send-otp`, {
     method: "POST",

@@ -398,12 +398,40 @@ export default function POSBilling({ items, parties, onCheckout, onCreateItem, s
       const target = event.target as HTMLElement | null;
       const isTyping = ["INPUT", "SELECT", "TEXTAREA"].includes(target?.tagName || "");
       const isFunctionShortcut = ["F2", "F3", "F4", "F5", "F6", "F7"].includes(event.key);
+      if (event.key === "Escape") {
+        if (adjustmentModal) {
+          event.preventDefault();
+          setAdjustmentModal(null);
+          return;
+        }
+        if (quickItem) {
+          event.preventDefault();
+          setQuickItem(null);
+          return;
+        }
+        if (posPanel) {
+          event.preventDefault();
+          setPosPanel(null);
+          return;
+        }
+        if (printPreview) {
+          event.preventDefault();
+          setPrintPreview(null);
+          return;
+        }
+        if (showCategoryMenu) {
+          event.preventDefault();
+          setShowCategoryMenu(false);
+          return;
+        }
+      }
       if (isTyping && !isFunctionShortcut && !(event.ctrlKey && ["Escape", "b", "B", "i", "I", "s", "S"].includes(event.key))) {
         return;
       }
       if (event.ctrlKey && event.key === "Escape") {
         event.preventDefault();
         onExit?.();
+        return;
       }
       if (event.ctrlKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
@@ -735,8 +763,20 @@ export default function POSBilling({ items, parties, onCheckout, onCreateItem, s
       )}
 
       {posPanel && (
-        <div className="pos-modal-backdrop">
-          <div className="pos-adjust-modal pos-settings-modal">
+        <div
+          className="pos-modal-backdrop"
+          onClick={() => setPosPanel(null)}
+          onKeyDown={() => undefined}
+          role="presentation"
+        >
+          <div
+            className="pos-adjust-modal pos-settings-modal"
+            onClick={event => event.stopPropagation()}
+            onKeyDown={() => undefined}
+            role="dialog"
+            aria-modal="true"
+            aria-label={posPanel === "settings" ? "POS Settings" : "POS Billing Walkthrough"}
+          >
             <div>
               <strong>{posPanel === "settings" ? "POS Settings" : "POS Billing Walkthrough"}</strong>
               <button aria-label="Close" onClick={() => setPosPanel(null)} type="button">
